@@ -1485,3 +1485,8 @@ que o site usar. Usados no rascunho da Política de Privacidade (Fase 1,
   aceite (decisão 8 A do plano geral) e as telas do Pix e do cartão aprovado, de
   mentira (o Asaas ainda não é chamado). `tests/checkout.mjs`: tudo certo no
   computador e no celular, nos dois modos de animação.
+- 2026-11-29, faixas da gestão (plano geral do painel, "Faixas da gestão", passo 2), no
+  branch `faixas-da-gestao`: a gestão do Google Ads vem do link do painel
+  (`src/lib/checkout/gestao.ts`), o catálogo sem o preço dela, a linha "Para verbas de
+  até R$ ..." no resumo e na mensalidade, o ponto do limite no aceite e os Termos (seção 3,
+  versão 2026-11-29). O registro completo, com os testes, fica no plano geral.
