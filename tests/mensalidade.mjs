@@ -2,6 +2,9 @@
 // no SANDBOX do Asaas:
 // - o resumo (serviço, valor, "Para:" e a data da renovação) e o texto da 1ª no
 //   cartão (hoje) e no Pix (3 dias depois do link);
+// - a gestão do Google Ads que vem no link (faixas da gestão): no cartão, a de
+//   R$ 800 até R$ 6.000, na tela, na 1ª cobrança e na assinatura do Asaas; no
+//   Pix, a de R$ 500;
 // - o cartão até "A mensalidade está ativa", com a assinatura no Asaas no dia
 //   em que o link foi gerado, e o mesmo link depois mostra "já está ativa";
 // - o Pix, e o mesmo link de novo devolve o mesmo Pix, sem cobrança a mais;
@@ -64,8 +67,8 @@ const cliente = await asaas("POST", "/customers", {
 check("sandbox: cliente de teste criado", Boolean(cliente.id), JSON.stringify(cliente.errors ?? ""));
 // O mesmo cliente no painel, ligado ao Asaas (como quem já contratou).
 const clienteDoPainel = await criarCliente("Mensalidade", { asaasId: cliente.id });
-const codigo = (servico = "google-ads", gerado = hoje) => criarLink(clienteDoPainel, "mensalidade", [servico], { diaGerado: gerado });
-const link = async (servico, gerado) => `${CHECKOUT}/${await codigo(servico, gerado)}`;
+const codigo = (servico = "google-ads", gerado = hoje, gestao) => criarLink(clienteDoPainel, "mensalidade", [servico], { diaGerado: gerado, gestao });
+const link = async (servico, gerado, gestao) => `${CHECKOUT}/${await codigo(servico, gerado, gestao)}`;
 const cobrancasComRef = async (ref) =>
   ((await asaas("GET", `/payments?customer=${cliente.id}&limit=100`)).data ?? []).filter((p) => p.externalReference === ref && !p.deleted);
 
@@ -108,12 +111,14 @@ try {
       await p.goto(await link("manutencao"), { waitUntil: "networkidle" });
       check(`${rotulo}: título da manutenção`, /Sua página segue cuidada/.test(await p.locator("h1").innerText()));
 
-      // Google Ads no cartão.
-      const urlCartao = await link();
+      // Google Ads no cartão, com a gestão de R$ 800 até R$ 6.000 no link.
+      const urlCartao = await link("google-ads", hoje, [80000, 600000]);
       await p.goto(urlCartao, { waitUntil: "networkidle" });
       check(`${rotulo}: título do Google Ads`, /Agora é a vez do Google Ads/.test(await p.locator("h1").innerText()));
       const resumo = (await p.locator("[data-resumo]").innerText()).replace(/\s+/g, " ");
-      check(`${rotulo}: resumo com o valor e o nome do cliente`, /R\$ 500,00\/mês/.test(resumo) && /Para: \[TESTE\] Cliente da Mensalidade/.test(resumo), resumo.slice(0, 160));
+      check(`${rotulo}: resumo com o valor do link e o nome do cliente`, /R\$ 800,00\/mês/.test(resumo) && /Para: \[TESTE\] Cliente da Mensalidade/.test(resumo), resumo.slice(0, 160));
+      check(`${rotulo}: a linha do limite embaixo da gestão`, /Gestão de Google Ads Para verbas de até R\$ 6\.000 por mês\./.test(resumo), resumo.slice(0, 160));
+      check(`${rotulo}: o botão com o valor do link`, /R\$ 800,00/.test((await p.locator("[data-ativar]").innerText()).replace(/\s+/g, " ")));
       check(`${rotulo}: no cartão, a 1ª é cobrada hoje`, new RegExp(`cobrada hoje no cartão; as próximas, todo dia ${dia}`).test(resumo));
       await p.locator('[data-forma="pix"]').check();
       check(`${rotulo}: no Pix, a 1ª vence 3 dias depois do link`, (await p.locator("[data-primeira]").innerText()).includes(`vence em ${ddmm(noPix)}`), await p.locator("[data-primeira]").innerText());
@@ -138,8 +143,9 @@ try {
       const assinatura = ((await asaas("GET", `/subscriptions?customer=${cliente.id}&limit=100`)).data ?? []).find((a) => a.externalReference === ref);
       const daAssinatura = assinatura ? ((await asaas("GET", `/subscriptions/${assinatura.id}/payments`)).data ?? []).map((x) => x.dueDate) : [];
       check(`${rotulo}: no Asaas, a assinatura no cartão no dia do link`, assinatura?.billingType === "CREDIT_CARD" && daAssinatura.includes(proximo), `${proximo} · ${daAssinatura.join(", ")}`);
+      check(`${rotulo}: no Asaas, a assinatura de R$ 800`, assinatura?.value === 800, String(assinatura?.value));
       const primeira = await cobrancasComRef(ref);
-      check(`${rotulo}: no Asaas, a 1ª paga no cartão`, primeira.some((x) => !x.subscription && ["CONFIRMED", "RECEIVED"].includes(x.status)), primeira.map((x) => x.status).join(", "));
+      check(`${rotulo}: no Asaas, a 1ª paga no cartão, de R$ 800`, primeira.some((x) => !x.subscription && ["CONFIRMED", "RECEIVED"].includes(x.status) && x.value === 800), primeira.map((x) => `${x.status} ${x.value}`).join(", "));
       const linkNoPainel = await umDoPainel("select pago_em, asaas_cobranca from public.checkout_links where codigo = $1", [new URL(urlCartao).pathname.slice(1)]);
       check(`${rotulo}: painel: o link fica pago, com a cobrança`, linkNoPainel?.pago_em && /^pay_/.test(linkNoPainel.asaas_cobranca ?? ""), JSON.stringify(linkNoPainel));
       await p.goto(urlCartao, { waitUntil: "networkidle" });
@@ -156,10 +162,13 @@ try {
         const refPix = `mensalidade:${new URL(urlPix).pathname.slice(1)}`;
         const pixNoPainel = await umDoPainel("select pago_em, asaas_cobranca from public.checkout_links where codigo = $1", [new URL(urlPix).pathname.slice(1)]);
         check(`${rotulo}: painel: no Pix, o link guarda a cobrança e espera o pagamento`, !pixNoPainel?.pago_em && /^pay_/.test(pixNoPainel?.asaas_cobranca ?? ""), JSON.stringify(pixNoPainel));
-        await p.goto(urlPix, { waitUntil: "networkidle" });
+        // A volta pede o QR de novo, e o sandbox leva uns 30 s para dizer que não tem
+        // (medido em 2026-11-29: 30,6 s, sem chave Pix na conta de testes).
+        await p.goto(urlPix, { waitUntil: "networkidle", timeout: 70000 });
         check(`${rotulo}: o mesmo link devolve o mesmo Pix`, (await p.locator('[data-resultado="pix"]').count()) === 1);
         const doPix = (await cobrancasComRef(refPix)).filter((x) => !x.subscription);
         check(`${rotulo}: sem cobrança a mais`, doPix.length === 1 && doPix[0].dueDate === noPix, doPix.map((x) => x.dueDate).join(", "));
+        check(`${rotulo}: o Pix com a gestão de R$ 500 do link`, doPix[0]?.value === 500, String(doPix[0]?.value));
       }
 
       check(`${rotulo}: nenhum pedido ao Google`, doGoogle.length === 0, doGoogle[0]);

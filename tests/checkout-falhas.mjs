@@ -164,8 +164,10 @@ const post = (caminho, corpo) =>
 const contratar = (codigo, forma, cartao = bom, extra = {}) =>
   post("/contratar", { codigo, forma, parcelas: 1, semCnpj: true, dados, cartao: forma === "cartao" ? cartao : {}, aceite: true, ...extra });
 const pagarMensalidade = (codigo, forma, cartao = bom) => post("/mensalidade/pagar", { codigo, forma, cartao: forma === "cartao" ? cartao : {} });
-const link = (codigo, servicos, tipo = "contratacao", asaas_id = null) =>
-  links.set(codigo, { tipo, servicos, dia_gerado: new Date().toISOString().slice(0, 10), valido: true, pago: false, cliente: { nome: "x", empresa: "", asaas_id } });
+// `gestao` são os campos da gestão do Google Ads no link ({ gestao_centavos, limite_verba_centavos });
+// sem eles, o link é como os de antes das faixas.
+const link = (codigo, servicos, tipo = "contratacao", asaas_id = null, gestao = {}) =>
+  links.set(codigo, { tipo, servicos, dia_gerado: new Date().toISOString().slice(0, 10), valido: true, pago: false, cliente: { nome: "x", empresa: "", asaas_id }, ...gestao });
 // As cobranças de verdade (sem a que a assinatura gera para o mês seguinte).
 const cobrancas = () => pagamentos.filter((p) => !p.deleted && !p.subscription);
 
@@ -286,6 +288,42 @@ try {
   link("MDU222", ["google-ads"], "mensalidade", "cus_9");
   await Promise.all([pagarMensalidade("MDU222", "cartao"), pagarMensalidade("MDU222", "cartao")]);
   check("mensalidade: dois pedidos juntos, uma cobrança e uma assinatura", cobrancas().length === 1 && assinaturas.length === 1, `${cobrancas().length} e ${assinaturas.length}`);
+
+  // A gestão do Google Ads que vem no link (faixas da gestão). O banco do painel não aceita
+  // link com Google Ads sem a gestão nem com ela quebrada; o painel falso aceita, para
+  // provar o que o checkout faz se um dia chegar assim.
+  const valores = () => `${cobrancas().map((p) => p.value)} e ${assinaturas.map((a) => a.value)}`;
+  zerar();
+  link("GSV222", ["google-ads"]);
+  const semValor = await contratar("GSV222", "cartao");
+  check("link sem a gestão: cobra R$ 500, a 1ª e a assinatura", semValor.j.valor === 50000 && cobrancas()[0]?.value === 500 && assinaturas[0]?.value === 500, `${JSON.stringify(semValor.j)}; ${valores()}`);
+  zerar();
+  link("GMI222", ["google-ads"], "contratacao", null, { gestao_centavos: 120000, limite_verba_centavos: 1000000 });
+  const mil = await contratar("GMI222", "cartao", bom, { gestao_centavos: 50000, valor: 1 });
+  check("link com R$ 1.200: cobra R$ 1.200 (o valor no corpo é ignorado)", mil.j.valor === 120000 && cobrancas()[0]?.value === 1200 && assinaturas[0]?.value === 1200, `${JSON.stringify(mil.j)}; ${valores()}`);
+  const quebradas = [
+    ["só o valor", ["google-ads"], { gestao_centavos: 80000 }],
+    ["valor zero", ["google-ads"], { gestao_centavos: 0, limite_verba_centavos: 600000 }],
+    ["valor em texto", ["google-ads"], { gestao_centavos: "80000", limite_verba_centavos: 600000 }],
+    ["gestão sem Google Ads", ["landing-page"], { gestao_centavos: 50000, limite_verba_centavos: 300000 }],
+  ];
+  for (const [nome, servicos, gestao] of quebradas) {
+    zerar();
+    link("GQB222", servicos, "contratacao", null, gestao);
+    const r = await contratar("GQB222", "cartao");
+    const pagina = await fetch(`${SITE}/GQB222`).then((x) => x.text());
+    check(`gestão quebrada (${nome}): recusa sem cobrar e a página diz que o link não vale`, r.status === 400 && cobrancas().length === 0 && clientes.length === 0 && /data-aviso-link="invalido"/.test(pagina), `${r.status}; ${cobrancas().length} cobrança(s)`);
+  }
+  zerar();
+  clientes.push({ id: "cus_9", name: "[TESTE] Cliente", cpfCnpj: "52998224725", email: "teste@exemplo.com.br", postalCode: "01001000", addressNumber: "1", mobilePhone: "19999990000" });
+  link("MGM222", ["google-ads"], "mensalidade", "cus_9", { gestao_centavos: 120000, limite_verba_centavos: 1000000 });
+  const menMil = await pagarMensalidade("MGM222", "cartao");
+  check("mensalidade com R$ 1.200 no link: a 1ª e a assinatura de R$ 1.200", menMil.j.valor === 120000 && cobrancas()[0]?.value === 1200 && assinaturas[0]?.value === 1200, `${JSON.stringify(menMil.j)}; ${valores()}`);
+  zerar();
+  clientes.push({ id: "cus_9", name: "[TESTE] Cliente", cpfCnpj: "52998224725", email: "teste@exemplo.com.br", postalCode: "01001000", addressNumber: "1", mobilePhone: "19999990000" });
+  link("MGQ222", ["google-ads"], "mensalidade", "cus_9", { gestao_centavos: -80000, limite_verba_centavos: 600000 });
+  const menQuebrada = await pagarMensalidade("MGQ222", "cartao");
+  check("mensalidade com a gestão quebrada: recusa sem cobrar", menQuebrada.status === 400 && cobrancas().length === 0, `${menQuebrada.status}; ${cobrancas().length} cobrança(s)`);
 } finally {
   servidor.close();
   if (process.platform === "win32") {

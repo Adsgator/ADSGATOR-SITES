@@ -1,5 +1,5 @@
 // A contratação no servidor: confere tudo de novo, recalcula o preço pelo
-// catálogo (o valor nunca vem do navegador) e cria no Asaas o cliente e as
+// catálogo e pela gestão do link (o valor nunca vem do navegador) e cria no Asaas o cliente e as
 // cobranças de hoje (plano geral, Parte 4; decisões do Lucas, 2026-11-21).
 //
 // - Criação (página ou site): uma cobrança, no Pix com vencimento em 3 dias ou
@@ -18,6 +18,7 @@ import { VERSAO_DOS_TERMOS } from "@/config/checkout";
 import * as asaas from "./asaas";
 import { soDigitos } from "./campos";
 import { servicosDoLink } from "./catalogo";
+import { gestaoDoLink } from "./gestao";
 import { avisarAssinaturaQueFalhou, avisarContratacao, linkDoPainel } from "./painel";
 import { pontosDosTermos } from "./termos";
 import { hojeEmSaoPaulo, montarPedido, type Data, type Forma } from "./pedido";
@@ -126,7 +127,10 @@ export async function contratar(
   if (link.pago)
     return { status: 409, corpo: { ok: false, erro: "Esta contratação já foi feita. Se precisar de algo, fale com a gente no WhatsApp." } };
   const slugs = servicosDoLink(link.servicos.join(","));
-  if (slugs.length === 0)
+  // A gestão também vem do link (faixas da gestão): quebrada, não cobra nada.
+  const gestao = gestaoDoLink(link);
+  if (gestao === "invalida") console.error("checkout: gestão do link fora das regras", { codigo: p.codigo, gestao: link.gestao_centavos, limite: link.limite_verba_centavos });
+  if (slugs.length === 0 || gestao === "invalida")
     return { status: 400, corpo: { ok: false, erro: "Este link de contratação não é válido. Fale com a gente no WhatsApp." } };
   if (!p.aceite) return { status: 400, corpo: { ok: false, erro: "Para contratar, aceite os Termos de Serviço." } };
 
@@ -134,7 +138,7 @@ export async function contratar(
   if (Object.keys(campos).length > 0)
     return { status: 400, corpo: { ok: false, erro: "Confira os dados destacados.", campos } };
 
-  const pedido = montarPedido(slugs, p.forma);
+  const pedido = montarPedido(slugs, p.forma, gestao);
   if (p.parcelas < 1 || p.parcelas > pedido.maxParcelas)
     return { status: 400, corpo: { ok: false, erro: "Confira o número de parcelas." } };
 

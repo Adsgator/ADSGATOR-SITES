@@ -27,15 +27,19 @@ export async function criarCliente(nome, { asaasId = null, email = "teste-checko
   return rows[0].id;
 }
 
-/** Um link como o da ficha. `diaGerado` muda o dia (ex.: 16 dias atrás, para vencido). */
-export async function criarLink(cliente, tipo, servicos, { diaGerado } = {}) {
+/** Um link como o da ficha. `diaGerado` muda o dia (ex.: 16 dias atrás, para vencido).
+ * Com Google Ads, o banco exige a gestão (faixas da gestão): `gestao` é
+ * [centavos, limite da verba em centavos], e o padrão é a primeira faixa (R$ 500 até R$ 3.000). */
+export async function criarLink(cliente, tipo, servicos, { diaGerado, gestao } = {}) {
   const c = await banco();
+  const [centavos, limite] = gestao ?? (servicos.includes("google-ads") ? [50000, 300000] : [null, null]);
   const { rows } = await c.query(
-    `insert into public.checkout_links (codigo, tipo, cliente_id, servicos, dia_gerado, valido_ate)
+    `insert into public.checkout_links (codigo, tipo, cliente_id, servicos, dia_gerado, valido_ate,
+                                        gestao_centavos, limite_verba_centavos)
      values (private.codigo_checkout(), $1, $2, $3,
-             coalesce($4::date, private.hoje()), coalesce($4::date, private.hoje()) + 15)
+             coalesce($4::date, private.hoje()), coalesce($4::date, private.hoje()) + 15, $5, $6)
      returning codigo`,
-    [tipo, cliente, servicos, diaGerado ?? null],
+    [tipo, cliente, servicos, diaGerado ?? null, centavos, limite],
   );
   return rows[0].codigo;
 }

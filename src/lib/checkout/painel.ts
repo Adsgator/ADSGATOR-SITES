@@ -8,6 +8,11 @@ const TEMPO_LIMITE_MS = 8_000;
 export type LinkDoPainel = {
   tipo: "contratacao" | "mensalidade";
   servicos: string[];
+  /** A gestão do Google Ads em centavos e até quanto de verba por mês ela vale (faixas da
+   * gestão, 2026-11-29). Vazios sem o Google Ads; num link antigo, podem faltar. Lidos
+   * sempre por gestaoDoLink (gestao.ts), que confere. */
+  gestao_centavos?: number | null;
+  limite_verba_centavos?: number | null;
   /** Dia em que o link foi gerado (aaaa-mm-dd): na mensalidade, o dia das próximas. */
   dia_gerado: string;
   valido: boolean;

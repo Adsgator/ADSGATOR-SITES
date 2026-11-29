@@ -108,7 +108,6 @@ export function ResumoDoPedido({
   aoEscolherPix: () => void;
 }) {
   const depois = pedido.mensalidades.filter((m) => m.inicio !== "hoje");
-  const nota = (slug: string) => pedido.servicos.find((s) => s.slug === slug)?.nota;
   const temMensal = pedido.mensalidades.length > 0;
   const mensalDeHoje = pedido.mensalidades.find((m) => m.inicio === "hoje");
 
@@ -122,7 +121,7 @@ export function ResumoDoPedido({
             key={l.slug}
             slug={l.slug}
             nome={l.nome}
-            nota={l.mensal ? undefined : nota(l.slug)}
+            nota={l.nota}
             detalhe={l.mensal && mensalDeHoje ? inicioDaMensalidade(mensalDeHoje, pedido, forma) : undefined}
             preco={
               l.mensal ? (
@@ -194,6 +193,7 @@ export function ResumoDoPedido({
                 key={m.slug}
                 slug={m.slug}
                 nome={m.nome}
+                nota={m.nota}
                 detalhe={inicioDaMensalidade(m, pedido, forma)}
                 preco={<span className="font-semibold">{m.inicio === "incluida" ? "Incluída" : `${reais(m.valor)}/mês`}</span>}
               />

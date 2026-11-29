@@ -38,7 +38,8 @@ export function FormularioDaMensalidade({
   cabecalho: { titulo: React.ReactNode; texto: string };
   /** Nome do cliente no Asaas, para ele conferir que o link é dele. */
   cliente: string;
-  servico: { slug: string; nome: string; valor: number };
+  /** O valor em centavos; no Google Ads, o do link, com a linha do limite da verba (nota). */
+  servico: { slug: string; nome: string; valor: number; nota?: string };
   datas: Datas;
 }) {
   const [forma, setForma] = useState<Forma>("cartao");
@@ -122,7 +123,10 @@ export function FormularioDaMensalidade({
             <div className="rounded-2xl border bg-card p-5 text-[0.9375rem] shadow-sm sm:p-6" data-resumo>
               <h2 className="text-lg font-semibold">Resumo</h2>
               <div className="mt-5 flex items-end justify-between gap-4" data-servico={servico.slug}>
-                <p className="font-medium">{servico.nome}</p>
+                <div className="min-w-0">
+                  <p className="font-medium">{servico.nome}</p>
+                  {servico.nota && <p className="mt-0.5 text-sm text-muted-foreground">{servico.nota}</p>}
+                </div>
                 <p className="shrink-0 font-semibold">{reais(servico.valor)}/mês</p>
               </div>
               <p className="mt-1 text-sm leading-5 text-muted-foreground" data-primeira>

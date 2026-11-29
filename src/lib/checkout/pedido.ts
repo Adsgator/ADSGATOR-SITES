@@ -1,5 +1,6 @@
 // Regras do pedido do checkout. As mesmas na tela e no servidor: a tela mostra,
-// o servidor confere (o preço nunca vem do navegador).
+// o servidor confere (o preço nunca vem do navegador). Os preços vêm do catálogo,
+// e a gestão do Google Ads, do link (faixas da gestão, 2026-11-29; gestao.ts).
 //
 // Combinado com o Lucas (2026-11-21) e na Base ("Serviços e preços"):
 // - Combo: Google Ads com a criação (página ou site) tem o preço menor na
@@ -13,13 +14,16 @@
 // - Pix: preço menor na criação. Cartão: até 12 vezes sem juros na criação; a
 //   mensalidade não parcela.
 
-import { catalogo, type Servico } from "./catalogo";
+import { catalogo, precoDoCatalogo, type Servico } from "./catalogo";
+import { notaDaGestao, type Gestao } from "./gestao";
 
 export type Forma = "pix" | "cartao";
 
 export type LinhaDeHoje = {
   slug: string;
   nome: string;
+  /** Linha curta embaixo do nome: o prazo da criação, o limite da verba da gestão. */
+  nota?: string;
   valor: number;
   /** Preço sem o combo, quando o combo baixou o valor. */
   valorCheio?: number;
@@ -31,12 +35,15 @@ export type InicioDaMensalidade = "hoje" | "aprovacao" | "entrega" | "incluida";
 export type Mensalidade = {
   slug: string;
   nome: string;
+  nota?: string;
   valor: number;
   inicio: InicioDaMensalidade;
 };
 
 export type Pedido = {
   servicos: Servico[];
+  /** A gestão do Google Ads que veio no link; null sem o Google Ads. */
+  gestao: Gestao | null;
   combo: boolean;
   hoje: LinhaDeHoje[];
   totalHoje: number;
@@ -70,9 +77,14 @@ export function somarDias(data: Data, dias: number): Data {
   return { ano: d.getUTCFullYear(), mes: d.getUTCMonth() + 1, dia: d.getUTCDate() };
 }
 
-export function montarPedido(slugs: string[], forma: Forma, agora = new Date()): Pedido {
+/**
+ * O pedido do link. `gestao` é a do link (gestaoDoLink, já conferida): o Google Ads cobra
+ * esse valor, no Pix e no cartão; os outros serviços, o do catálogo.
+ */
+export function montarPedido(slugs: string[], forma: Forma, gestao: Gestao | null, agora = new Date()): Pedido {
   const servicos = catalogo.filter((s) => slugs.includes(s.slug));
   const temAds = servicos.some((s) => s.slug === "google-ads");
+  if (temAds !== (gestao !== null)) throw new Error("o Google Ads e a gestão do link vêm juntos");
   const criacoes = servicos.filter((s) => s.tipo === "unico");
   const combo = temAds && criacoes.some((s) => s.precoNoCombo);
 
@@ -81,8 +93,9 @@ export function montarPedido(slugs: string[], forma: Forma, agora = new Date()):
     return {
       slug: s.slug,
       nome: s.nome,
-      valor: noCombo ?? s.preco[forma],
-      valorCheio: noCombo !== undefined ? s.preco[forma] : undefined,
+      nota: s.nota,
+      valor: noCombo ?? precoDoCatalogo(s, forma),
+      valorCheio: noCombo !== undefined ? precoDoCatalogo(s, forma) : undefined,
       mensal: false,
     };
   });
@@ -94,11 +107,13 @@ export function montarPedido(slugs: string[], forma: Forma, agora = new Date()):
       if (s.slug === "manutencao" && temAds) inicio = "incluida";
       else if (criacoes.length > 0) inicio = s.slug === "google-ads" ? "aprovacao" : "entrega";
       else inicio = "hoje";
-      return { slug: s.slug, nome: s.nome, valor: inicio === "incluida" ? 0 : s.preco[forma], inicio };
+      const ads = s.slug === "google-ads" && gestao;
+      const valor = inicio === "incluida" ? 0 : ads ? ads.centavos : precoDoCatalogo(s, forma);
+      return { slug: s.slug, nome: s.nome, nota: ads ? notaDaGestao(ads) : undefined, valor, inicio };
     });
 
   for (const m of mensalidades) {
-    if (m.inicio === "hoje") hoje.push({ slug: m.slug, nome: m.nome, valor: m.valor, mensal: true });
+    if (m.inicio === "hoje") hoje.push({ slug: m.slug, nome: m.nome, nota: m.nota, valor: m.valor, mensal: true });
   }
 
   const totalHoje = hoje.reduce((soma, l) => soma + l.valor, 0);
@@ -109,6 +124,7 @@ export function montarPedido(slugs: string[], forma: Forma, agora = new Date()):
 
   return {
     servicos,
+    gestao,
     combo,
     hoje,
     totalHoje,

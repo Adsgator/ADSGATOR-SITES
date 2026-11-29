@@ -3,6 +3,7 @@
 // com o aceite (vão guardados com a contratação e no e-mail de confirmação).
 // Vêm do resumo dos Termos publicados (src/content/termos.mdx).
 
+import { pontoDaGestao } from "./gestao";
 import { dataCurta, type Forma, type Pedido } from "./pedido";
 
 /** Pontos principais dos Termos que valem para este pedido. */
@@ -29,6 +30,7 @@ export function pontosDosTermos(pedido: Pedido, forma: Forma) {
       `A mensalidade é paga antes: a primeira ${forma === "cartao" ? "é cobrada hoje" : `vence em ${dataCurta(pedido.vencimento)}`}, e cada uma libera os 30 dias seguintes.`,
     );
   if (temAds) pontos.push("A verba dos anúncios é paga por você direto ao Google e não entra nesta cobrança.");
+  if (pedido.gestao) pontos.push(pontoDaGestao(pedido.gestao));
   if (temMensal) {
     pontos.push("Sem fidelidade: os planos mensais podem ser cancelados quando você quiser, sem multa, avisando 48 horas antes do vencimento.");
     pontos.push("Com 7 dias de atraso na mensalidade, o serviço é suspenso; com 15, o plano é cancelado.");

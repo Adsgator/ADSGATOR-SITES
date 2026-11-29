@@ -15,6 +15,11 @@
 //   contratado recusam), e o painel recebe a contratação com o aceite, deixa o
 //   cliente ativo e começa a Entrada (clientes "[TESTE] Checkout", apagados no
 //   fim; o painel precisa estar rodando em PAINEL_URL);
+// - a gestão do Google Ads pelo link (faixas da gestão): R$ 500, 800, 1.200 e o sob
+//   medida na tela, com "Para verbas de até R$ ..." embaixo, no combo e no ponto do
+//   aceite; no servidor, cobrada pelo valor do link (1ª mensalidade e assinatura no
+//   sandbox) mesmo com o pedido alterado, e gravada no painel com o aceite. O link sem
+//   a gestão (R$ 500) e a gestão quebrada estão em tests/gestao.mts;
 // - fora do Google (noindex), nenhum pedido ao Google, nenhum cookie;
 // - um cartão só, o Resumo (sem a seção "O que foi combinado"), sem ícones, com
 //   a parcela da criação em destaque e a garantia de 7 dias; os seletores com o
@@ -118,6 +123,35 @@ try {
     .map((x) => x.dueDate);
   check("sandbox: assinatura no mesmo dia do mês seguinte, no cartão", vencimentos.includes(esperado) && assinaturas.every((a) => a.billingType === "CREDIT_CARD"), `${esperado} · ${vencimentos.join(", ")}`);
 
+  // A gestão vem do link (faixas da gestão): as três faixas e o sob medida, cobradas pelo
+  // valor do link no Asaas, com o pedido alterado à mão (o valor e a gestão no corpo são
+  // ignorados), e a contratação no painel com a gestão e o ponto do limite no aceite.
+  for (const [centavos, limite, limiteEscrito] of [
+    [50000, 300000, "3.000"],
+    [80000, 600000, "6.000"],
+    [120000, 1000000, "10.000"],
+    [150000, 1500000, "15.000"],
+  ]) {
+    const emReais = centavos / 100;
+    const cod = await codigo(["google-ads"], { gestao: [centavos, limite] });
+    const alterado = await enviar({ ...base, codigo: cod, valor: 1, totalHoje: 1, gestao_centavos: 1, limite_verba_centavos: 999999900, gestao: { centavos: 1, limiteCentavos: 999999900 } });
+    check(`servidor: gestão de R$ ${emReais} pelo link, com o pedido alterado`, alterado.j.ok && alterado.j.valor === centavos, JSON.stringify(alterado.j));
+    const k = await umDoPainel(
+      `select k.asaas_cobranca, k.gestao_centavos, k.limite_verba_centavos, k.pontos_aceitos
+         from public.checkout_contratacoes k join public.checkout_links l on l.id = k.link_id
+        where l.codigo = $1`,
+      [cod],
+    );
+    const cobranca = k ? await asaas(`/payments/${k.asaas_cobranca}`) : null;
+    const assinatura = ((await asaas(`/subscriptions?customer=${cliente}&limit=100`)).data ?? []).find((a) => a.externalReference === `checkout:${cod}`);
+    check(`sandbox: a 1ª mensalidade e a assinatura de R$ ${emReais}`, cobranca?.value === emReais && assinatura?.value === emReais, `${cobranca?.value} · ${assinatura?.value}`);
+    check(
+      `painel: a contratação de R$ ${emReais} com a gestão do link e o ponto "até R$ ${limiteEscrito}" no aceite`,
+      k?.gestao_centavos === centavos && k.limite_verba_centavos === limite && (k.pontos_aceitos ?? []).some((x) => limpo(x).includes(`A gestão vale para verbas de até R$ ${limiteEscrito} por mês.`)),
+      JSON.stringify(k),
+    );
+  }
+
   for (const reducedMotion of ["reduce", "no-preference"]) {
     for (const tela of [
       { nome: "computador", width: 1366, height: 900 },
@@ -166,9 +200,22 @@ try {
       await p.locator('[data-forma="pix"]').check();
       check(`${rotulo}: site no combo, Pix`, limpo(await total(p)) === "R$ 2.250,00", await total(p));
 
-      // Só o Google Ads, e com a manutenção.
+      // A gestão de cada faixa e a do sob medida, pelo link, com o limite embaixo.
+      for (const [gestao, valor, limiteEscrito] of [
+        [[80000, 600000], "R$ 800,00", "6.000"],
+        [[120000, 1000000], "R$ 1.200,00", "10.000"],
+        [[150000, 1500000], "R$ 1.500,00", "15.000"],
+      ]) {
+        await p.goto(`${CHECKOUT}/${await codigo(["google-ads"], { gestao })}`, { waitUntil: "networkidle" });
+        check(`${rotulo}: gestão de ${valor} pelo link`, limpo(await total(p)) === valor, await total(p));
+        const linha = limpo(await p.locator('[data-servico="google-ads"]').innerText());
+        check(`${rotulo}: embaixo da gestão de ${valor}, "até R$ ${limiteEscrito}"`, linha.includes(`Para verbas de até R$ ${limiteEscrito} por mês.`), linha);
+      }
+
+      // Só o Google Ads (o link com a primeira faixa), e com a manutenção.
       await p.goto(await abrir(["google-ads"]), { waitUntil: "networkidle" });
       check(`${rotulo}: só o Google Ads`, limpo(await total(p)) === "R$ 500,00", await total(p));
+      check(`${rotulo}: embaixo da gestão, "até R$ 3.000"`, limpo(await p.locator('[data-servico="google-ads"]').innerText()).includes("Para verbas de até R$ 3.000 por mês."));
       check(`${rotulo}: 1ª mensalidade`, /1ª mensalidade/.test(await p.locator("[data-resumo]").innerText()));
       check(`${rotulo}: no cartão, a 1ª é cobrada hoje`, /cobrada hoje no cartão/.test(await p.locator("[data-resumo]").innerText()));
       await p.locator('[data-forma="pix"]').check();
@@ -180,11 +227,13 @@ try {
       check(`${rotulo}: manutenção incluída no Google Ads`, /Incluída/.test(await p.locator("[data-resumo]").innerText()));
       check(`${rotulo}: total sem a manutenção`, limpo(await total(p)) === "R$ 500,00", await total(p));
 
-      // Combo.
-      await p.goto(await abrir(["google-ads", "landing-page"]), { waitUntil: "networkidle" });
+      // Combo, com a gestão de R$ 800 no link (a janela de aceite, mais abaixo, é deste link).
+      await p.goto(`${CHECKOUT}/${await codigo(["google-ads", "landing-page"], { gestao: [80000, 600000] })}`, { waitUntil: "networkidle" });
       check(`${rotulo}: combo no cartão`, limpo(await total(p)) === "R$ 1.250,00", await total(p));
       const resumo = limpo(await p.locator("[data-resumo]").innerText());
       check(`${rotulo}: Google Ads começa na aprovação`, /aprovar a sua página/.test(resumo));
+      const depoisNoCombo = limpo(await p.locator('[data-servico="google-ads"]').innerText());
+      check(`${rotulo}: no combo, depois a gestão do link, com o limite`, depoisNoCombo.includes("R$ 800,00/mês") && depoisNoCombo.includes("Para verbas de até R$ 6.000 por mês."), depoisNoCombo);
       const opcoes = await p.locator("#parcelas option").allInnerTexts();
       check(`${rotulo}: até 12x`, opcoes.length === 12 && /12x de R\$\s104,16/.test(opcoes[11]), opcoes.at(-1));
       await p.locator('[data-forma="pix"]').check();
@@ -237,6 +286,10 @@ try {
       check(`${rotulo}: Contratar travado sem o aceite`, await p.locator("[data-contratar-final]").isDisabled());
       const textoDaJanela = await p.locator("[data-janela-aceite]").innerText();
       check(`${rotulo}: janela traz os Termos`, /Sem fidelidade/.test(textoDaJanela) && /Garantia de 7 dias/.test(textoDaJanela));
+      check(
+        `${rotulo}: janela traz o limite da gestão do link`,
+        limpo(textoDaJanela).includes("A gestão vale para verbas de até R$ 6.000 por mês. Para investir mais, a gente combina antes o novo valor."),
+      );
       await p.locator("[data-aceite]").check();
       check(`${rotulo}: Contratar liberado com o aceite`, await p.locator("[data-contratar-final]").isEnabled());
       await p.locator("[data-contratar-final]").click();

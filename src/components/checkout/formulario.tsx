@@ -14,6 +14,7 @@ import {
 } from "@/lib/checkout/campos";
 import { dataCurta, montarPedido, reais, valorDaParcela, type Forma } from "@/lib/checkout/pedido";
 import type { RespostaDaContratacao } from "@/lib/checkout/contratacao";
+import type { Gestao } from "@/lib/checkout/gestao";
 import { cartaoVazio, dadosVazios, validarDados, type Cartao, type Dados } from "@/lib/checkout/validacao";
 
 import { ariaDoErro, Campo, estiloDoCampo, Seletor } from "./campo";
@@ -31,7 +32,16 @@ const ordemDosCampos = [
   "bairro", "cidade", "uf", "cartao-numero", "cartao-nome", "cartao-validade", "cartao-codigo",
 ];
 
-export function FormularioDoCheckout({ codigo, escolhidos }: { codigo: string; escolhidos: string[] }) {
+export function FormularioDoCheckout({
+  codigo,
+  escolhidos,
+  gestao,
+}: {
+  codigo: string;
+  escolhidos: string[];
+  /** A gestão do Google Ads que veio no link (só mostra: o servidor lê do link de novo). */
+  gestao: Gestao | null;
+}) {
   // O cartão vem escolhido, e o preço dele é a referência; o Pix aparece como
   // a forma mais barata (Lucas, 2026-11-21).
   const [forma, setForma] = useState<Forma>("cartao");
@@ -48,9 +58,9 @@ export function FormularioDoCheckout({ codigo, escolhidos }: { codigo: string; e
   const [erroDoEnvio, setErroDoEnvio] = useState<string | null>(null);
   const [resposta, setResposta] = useState<Extract<RespostaDaContratacao, { ok: true }> | null>(null);
 
-  const pedido = useMemo(() => montarPedido(escolhidos, forma), [escolhidos, forma]);
-  const noCartao = useMemo(() => montarPedido(escolhidos, "cartao"), [escolhidos]);
-  const noPix = useMemo(() => montarPedido(escolhidos, "pix"), [escolhidos]);
+  const pedido = useMemo(() => montarPedido(escolhidos, forma, gestao), [escolhidos, forma, gestao]);
+  const noCartao = useMemo(() => montarPedido(escolhidos, "cartao", gestao), [escolhidos, gestao]);
+  const noPix = useMemo(() => montarPedido(escolhidos, "pix", gestao), [escolhidos, gestao]);
   const economiaNoPix = noCartao.totalHoje - noPix.totalHoje;
   const parcelas = Math.min(parcelasEscolhidas, pedido.maxParcelas);
 

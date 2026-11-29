@@ -3,12 +3,13 @@
 // em 3 dias a partir do dia em que o link foi gerado, e esse dia é o das
 // próximas; o cliente paga lendo o que contrata, e a assinatura nasce no
 // Asaas. Os Termos já foram aceitos na contratação. O link é o código gerado
-// no painel (decisão 1 A, 2026-11-21): é de lá que vêm o cliente, o serviço e
-// o dia em que foi gerado.
+// no painel (decisão 1 A, 2026-11-21): é de lá que vêm o cliente, o serviço, o
+// dia em que foi gerado e, no Google Ads, a gestão da contratação (faixas da
+// gestão, 2026-11-29).
 
 import * as asaas from "./asaas";
 import { soDigitos } from "./campos";
-import { servicoPorSlug } from "./catalogo";
+import { precoDoCatalogo, servicoPorSlug, type Servico } from "./catalogo";
 import {
   cartaoParaOAsaas,
   criarPrimeiraMensalidade,
@@ -19,6 +20,7 @@ import {
   respostaDaCobranca,
   type RespostaDaContratacao,
 } from "./contratacao";
+import { gestaoDoLink, type Gestao } from "./gestao";
 import { avisarAssinaturaQueFalhou, avisarMensalidade, linkDoPainel, type LinkDoPainel } from "./painel";
 import { DIAS_PARA_VENCER, hojeEmSaoPaulo, somarDias, type Data, type Forma } from "./pedido";
 import { cartaoVazio, validarCartao, type Cartao } from "./validacao";
@@ -34,7 +36,14 @@ export type DadosDoLink = {
   gerado: string;
   /** O código do link. */
   id: string;
+  /** A gestão do Google Ads que veio no link (a da contratação paga); null na manutenção. */
+  gestao: Gestao | null;
 };
+
+/** O valor da mensalidade do link, em centavos: a gestão que veio nele, ou o preço do catálogo. */
+export function valorDaMensalidade(link: DadosDoLink, servico: Servico, forma: Forma) {
+  return link.gestao ? link.gestao.centavos : precoDoCatalogo(servico, forma);
+}
 
 function data(iso: string): Data {
   const [ano, mes, dia] = iso.split("-").map(Number);
@@ -67,12 +76,19 @@ export type SituacaoDoLink =
 export async function situacaoDoLink(codigo: string, jaLido?: LinkDoPainel | null): Promise<SituacaoDoLink> {
   const doPainel = jaLido === undefined ? await linkDoPainel(codigo) : jaLido;
   if (!doPainel || doPainel.tipo !== "mensalidade" || !doPainel.cliente.asaas_id) return { tipo: "invalido" };
+  // A gestão vem do link (faixas da gestão): quebrada, não cobra nada.
+  const gestao = gestaoDoLink(doPainel);
+  if (gestao === "invalida") {
+    console.error("checkout: gestão do link fora das regras", { codigo, gestao: doPainel.gestao_centavos, limite: doPainel.limite_verba_centavos });
+    return { tipo: "invalido" };
+  }
   if (!doPainel.valido && !doPainel.pago) return { tipo: "vencido" };
   const link: DadosDoLink = {
     cliente: doPainel.cliente.asaas_id,
     servico: doPainel.servicos[0],
     gerado: doPainel.dia_gerado,
     id: codigo.toUpperCase(),
+    gestao,
   };
   const cliente = await asaas.clientePorId(link.cliente).catch(() => null);
   if (!cliente || cliente.deleted) return { tipo: "invalido" };
@@ -152,7 +168,7 @@ export async function pagarMensalidade(
   const mensalidade = {
     cliente: cliente.id,
     slugs: [servico.slug],
-    total: servico.preco[p.forma],
+    total: valorDaMensalidade(link, servico, p.forma),
     billingType: noCartao ? ("CREDIT_CARD" as const) : ("PIX" as const),
     referencia: referenciaDoLink(link),
     cartao,
@@ -182,5 +198,5 @@ export async function pagarMensalidade(
       motivo: semAssinatura,
     });
   }
-  return respostaDaCobranca(cobranca, p.forma, servico.preco[p.forma], 1, vez.jaExistia ? cobranca.dueDate : vencimento, datas.proximo);
+  return respostaDaCobranca(cobranca, p.forma, mensalidade.total, 1, vez.jaExistia ? cobranca.dueDate : vencimento, datas.proximo);
 }

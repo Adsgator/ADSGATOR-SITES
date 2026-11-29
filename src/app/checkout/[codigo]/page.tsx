@@ -10,7 +10,8 @@ import { mensagemDoCheckout } from "@/config/checkout";
 import { linkWhatsApp } from "@/config/site";
 import { catalogo, servicoPorSlug, servicosDoLink } from "@/lib/checkout/catalogo";
 import { respostaDaCobranca } from "@/lib/checkout/contratacao";
-import { datasDaMensalidade, situacaoDoLink } from "@/lib/checkout/mensalidade";
+import { gestaoDoLink, notaDaGestao } from "@/lib/checkout/gestao";
+import { datasDaMensalidade, situacaoDoLink, valorDaMensalidade } from "@/lib/checkout/mensalidade";
 import { linkDoPainel, type LinkDoPainel } from "@/lib/checkout/painel";
 
 // O link que o Lucas gera na ficha do cliente, no painel
@@ -122,8 +123,9 @@ export default async function PaginaDoLink({ params }: PageProps<"/checkout/[cod
     if (link.pago) return <Aviso tipo="contratado" />;
     if (!link.valido) return <Aviso tipo="vencido" />;
     const escolhidos = servicosDoLink(link.servicos.join(","));
-    if (escolhidos.length === 0) return <Aviso tipo="invalido" />;
-    return <FormularioDoCheckout codigo={codigo} escolhidos={escolhidos} />;
+    const gestao = gestaoDoLink(link);
+    if (escolhidos.length === 0 || gestao === "invalida") return <Aviso tipo="invalido" />;
+    return <FormularioDoCheckout codigo={codigo} escolhidos={escolhidos} gestao={gestao} />;
   }
 
   // Mensalidade: confere também no Asaas se já foi ativada.
@@ -147,7 +149,12 @@ export default async function PaginaDoLink({ params }: PageProps<"/checkout/[cod
       codigo={codigo}
       cabecalho={cabecalho}
       cliente={situacao.cliente.name}
-      servico={{ slug: servico.slug, nome: servico.nome, valor: servico.preco.cartao }}
+      servico={{
+        slug: servico.slug,
+        nome: servico.nome,
+        valor: valorDaMensalidade(situacao.link, servico, "cartao"),
+        nota: situacao.link.gestao ? notaDaGestao(situacao.link.gestao) : undefined,
+      }}
       datas={datasDaMensalidade(situacao.link)}
     />
   );
