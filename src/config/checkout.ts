@@ -11,7 +11,7 @@ export const enderecoDoCheckout =
 /** A versão dos Termos de Serviço que o cliente aceita (a data da "Última
  * atualização" de src/content/termos.mdx; o teste confere que batem). Fica
  * registrada no painel com o aceite. */
-export const VERSAO_DOS_TERMOS = "2026-11-21";
+export const VERSAO_DOS_TERMOS = "2026-11-29";
 
 /** Mensagem pronta do WhatsApp para quem tem dúvida no checkout. */
 export const mensagemDoCheckout = "Olá! Estou na página de contratação da Adsgator e tenho uma dúvida.";
