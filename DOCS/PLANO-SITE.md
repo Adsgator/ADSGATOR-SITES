@@ -1490,3 +1490,11 @@ que o site usar. Usados no rascunho da Política de Privacidade (Fase 1,
   (`src/lib/checkout/gestao.ts`), o catálogo sem o preço dela, a linha "Para verbas de
   até R$ ..." no resumo e na mensalidade, o ponto do limite no aceite e os Termos (seção 3,
   versão 2026-11-29). O registro completo, com os testes, fica no plano geral.
+- 2026-11-30, link de volta para quem já foi cliente (plano geral do painel, "Faixas da
+  gestão", passo 3b.3), no mesmo branch: o checkout mostra os dados guardados em parte, em
+  três grupos com "Está certo" e "Mudou" (`src/lib/checkout/volta.ts`, a parte pura;
+  `guardados.ts`, as fontes no servidor; `components/checkout/grupo-de-volta.tsx`). Os
+  campos dos dados saíram do formulário para `campos-dos-dados.tsx`, iguais no cliente novo.
+  Na contratação, o servidor relê o guardado e atualiza o mesmo cadastro do Asaas antes de
+  cobrar. Testes: `tests/volta.mts` e `tests/checkout-volta.mjs`. O registro completo fica
+  no plano geral.
