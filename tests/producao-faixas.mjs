@@ -48,7 +48,9 @@ try {
     check(`${r}: "Para verbas de até R$ 3.000 por mês."`, texto.includes("Para verbas de até R$ 3.000 por mês."));
     check(`${r}: a página a R$ 1.250 no cartão`, /R\$ 1\.250,00/.test(texto));
     check(`${r}: em 12x`, /12x/.test(texto));
-    check(`${r}: nenhum R$ 800 nem R$ 1.600`, !/R\$ 800,00|R\$ 1\.600,00/.test(texto));
+    // O R$ 1.600 aparece riscado: é o preço da página sem o combo.
+    check(`${r}: a economia do combo sobre os R$ 1.600`, texto.includes("R$ 1.600,00") && texto.includes("você economiza R$ 350,00 na criação"));
+    check(`${r}: nenhuma gestão de R$ 800`, !/R\$ 800,00/.test(texto));
     if (FOTOS) await p.screenshot({ path: join(FOTOS, `combo-${reducedMotion}.png`), fullPage: true });
     const pix = limpo(await p.locator("[data-destaque-pix]").innerText());
     check(`${r}: no Pix, a página a R$ 1.100`, /No Pix sai por R\$ 1\.100,00/.test(pix), pix);
