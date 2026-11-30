@@ -11,8 +11,10 @@ import { linkWhatsApp } from "@/config/site";
 import { catalogo, servicoPorSlug, servicosDoLink } from "@/lib/checkout/catalogo";
 import { respostaDaCobranca } from "@/lib/checkout/contratacao";
 import { gestaoDoLink, notaDaGestao } from "@/lib/checkout/gestao";
+import { dadosGuardados } from "@/lib/checkout/guardados";
 import { datasDaMensalidade, situacaoDoLink, valorDaMensalidade } from "@/lib/checkout/mensalidade";
 import { linkDoPainel, type LinkDoPainel } from "@/lib/checkout/painel";
+import { esconder } from "@/lib/checkout/volta";
 
 // O link que o Lucas gera na ficha do cliente, no painel
 // (checkout.adsgator.com.br/K7Q2PX; decisão 1 A, 2026-11-21): a contratação
@@ -125,6 +127,12 @@ export default async function PaginaDoLink({ params }: PageProps<"/checkout/[cod
     const escolhidos = servicosDoLink(link.servicos.join(","));
     const gestao = gestaoDoLink(link);
     if (escolhidos.length === 0 || gestao === "invalida") return <Aviso tipo="invalido" />;
+    if (link.de_volta) {
+      // Quem já foi cliente: os dados guardados, lidos aqui e escondidos antes de ir à tela.
+      if (!link.cliente.asaas_id) return <Aviso tipo="invalido" />;
+      const vistos = esconder(await dadosGuardados(link, codigo, { tolerante: true }));
+      return <FormularioDoCheckout codigo={codigo} escolhidos={escolhidos} gestao={gestao} deVolta={vistos} />;
+    }
     return <FormularioDoCheckout codigo={codigo} escolhidos={escolhidos} gestao={gestao} />;
   }
 

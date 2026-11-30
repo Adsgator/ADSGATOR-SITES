@@ -99,7 +99,10 @@ export function ResumoDoPedido({
   parcelas,
   economiaNoPix,
   aoEscolherPix,
+  titulo = "Resumo",
 }: {
+  /** No link de volta, "O que foi combinado" (desenho autorizado, 2026-11-29). */
+  titulo?: string;
   pedido: Pedido;
   forma: Forma;
   parcelas: number;
@@ -113,7 +116,7 @@ export function ResumoDoPedido({
 
   return (
     <div className="rounded-2xl border bg-card p-5 text-[0.9375rem] shadow-sm sm:p-6" data-resumo>
-      <h2 className="text-lg font-semibold">Resumo</h2>
+      <h2 className="text-lg font-semibold">{titulo}</h2>
 
       <ul className="mt-5 space-y-4" data-servicos>
         {pedido.hoje.map((l) => (

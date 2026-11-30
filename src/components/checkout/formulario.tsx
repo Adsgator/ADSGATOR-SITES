@@ -1,30 +1,23 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { LoaderCircleIcon, LockIcon } from "lucide-react";
+import { LockIcon } from "lucide-react";
 
-import {
-  cnpjValido,
-  estados,
-  mascaraCep,
-  mascaraCnpj,
-  mascaraCpf,
-  mascaraWhatsApp,
-  soDigitos,
-} from "@/lib/checkout/campos";
+import { cnpjValido, mascaraCep, mascaraCnpj, soDigitos } from "@/lib/checkout/campos";
 import { dataCurta, montarPedido, reais, valorDaParcela, type Forma } from "@/lib/checkout/pedido";
 import type { RespostaDaContratacao } from "@/lib/checkout/contratacao";
 import type { Gestao } from "@/lib/checkout/gestao";
 import { cartaoVazio, dadosVazios, validarDados, type Cartao, type Dados } from "@/lib/checkout/validacao";
+import { camposDoGrupo, errosDosAbertos, GRUPOS, type Grupo, type Vistos } from "@/lib/checkout/volta";
 
-import { ariaDoErro, Campo, estiloDoCampo, Seletor } from "./campo";
+import { Campo, estiloDoCampo, Seletor } from "./campo";
+import { CamposDaEmpresa, CamposDoContato, CamposDoEndereco, type Consulta } from "./campos-dos-dados";
+import { GrupoDeVolta } from "./grupo-de-volta";
 import { JanelaDeAceite } from "./janela-de-aceite";
 import { CamposDoCartao, EscolhaDaForma } from "./pagamento";
 import { ConteudoDaFaixa, Faixa } from "./faixa";
 import { TelaDoResultado } from "./resultado";
 import { ResumoDoPedido } from "./resumo";
-
-type Consulta = "parada" | "buscando" | "achou" | "falhou";
 
 /** Ordem dos campos na tela, para levar ao primeiro erro. */
 const ordemDosCampos = [
@@ -36,11 +29,14 @@ export function FormularioDoCheckout({
   codigo,
   escolhidos,
   gestao,
+  deVolta,
 }: {
   codigo: string;
   escolhidos: string[];
   /** A gestão do Google Ads que veio no link (só mostra: o servidor lê do link de novo). */
   gestao: Gestao | null;
+  /** Só no link de volta: os dados guardados, escondidos (o servidor relê os completos). */
+  deVolta?: Vistos;
 }) {
   // O cartão vem escolhido, e o preço dele é a referência; o Pix aparece como
   // a forma mais barata (Lucas, 2026-11-21).
@@ -57,6 +53,14 @@ export function FormularioDoCheckout({
   const [enviando, setEnviando] = useState(false);
   const [erroDoEnvio, setErroDoEnvio] = useState<string | null>(null);
   const [resposta, setResposta] = useState<Extract<RespostaDaContratacao, { ok: true }> | null>(null);
+  // Link de volta: os grupos em que a pessoa escolheu "Mudou".
+  const [mudou, setMudou] = useState<Grupo[]>([]);
+  const abertosCom = (m: Grupo[]) => GRUPOS.filter((g) => !deVolta || !deVolta[g] || m.includes(g));
+  const abertos = abertosCom(mudou);
+
+  /** As checagens de hoje; no link de volta, só nos grupos abertos (o resto é o guardado). */
+  const validar = (d: Dados, c: Cartao, sem: boolean, f: Forma, m = mudou) =>
+    deVolta ? errosDosAbertos(validarDados(d, c, sem, f), abertosCom(m)) : validarDados(d, c, sem, f);
 
   const pedido = useMemo(() => montarPedido(escolhidos, forma, gestao), [escolhidos, forma, gestao]);
   const noCartao = useMemo(() => montarPedido(escolhidos, "cartao", gestao), [escolhidos, gestao]);
@@ -66,19 +70,30 @@ export function FormularioDoCheckout({
 
   function escolherForma(f: Forma) {
     setForma(f);
-    if (tentou) setErros(validarDados(dados, cartao, semCnpj, f));
+    if (tentou) setErros(validar(dados, cartao, semCnpj, f));
   }
 
   function mudarDados(campo: keyof Dados, valor: string) {
     const novos = { ...dados, [campo]: valor };
     setDados(novos);
-    if (tentou) setErros(validarDados(novos, cartao, semCnpj, forma));
+    if (tentou) setErros(validar(novos, cartao, semCnpj, forma));
+  }
+
+  /** "Mudou" abre o grupo com os campos vazios; "Manter o de antes" fecha e limpa. */
+  function mudarGrupo(g: Grupo, aberto: boolean) {
+    const m = aberto ? [...mudou, g] : mudou.filter((x) => x !== g);
+    const novos = { ...dados, ...Object.fromEntries(camposDoGrupo[g].map((c) => [c, ""])) };
+    const sem = g === "empresa" ? false : semCnpj;
+    setMudou(m);
+    setDados(novos);
+    setSemCnpj(sem);
+    if (tentou) setErros(validar(novos, cartao, sem, forma, m));
   }
 
   function mudarCartao(campo: keyof Cartao, valor: string) {
     const novo = { ...cartao, [campo]: valor };
     setCartao(novo);
-    if (tentou) setErros(validarDados(dados, novo, semCnpj, forma));
+    if (tentou) setErros(validar(dados, novo, semCnpj, forma));
   }
 
   async function buscarCep(cep: string, base: Dados) {
@@ -96,7 +111,7 @@ export function FormularioDoCheckout({
       };
       setDados(novos);
       setConsultaCep("achou");
-      if (tentou) setErros(validarDados(novos, cartao, semCnpj, forma));
+      if (tentou) setErros(validar(novos, cartao, semCnpj, forma));
     } catch {
       setConsultaCep("falhou");
     }
@@ -148,7 +163,7 @@ export function FormularioDoCheckout({
   function aoClicarEmContratar() {
     setTentou(true);
     setErroDoEnvio(null);
-    const e = validarDados(dados, cartao, semCnpj, forma);
+    const e = validar(dados, cartao, semCnpj, forma);
     setErros(e);
     if (!levarAoPrimeiroErro(e)) setJanela(true);
   }
@@ -169,6 +184,7 @@ export function FormularioDoCheckout({
           dados,
           cartao: forma === "cartao" ? cartao : cartaoVazio,
           aceite: true,
+          ...(deVolta ? { mudou: abertos } : {}),
         }),
       });
       const j = (await r.json()) as RespostaDaContratacao;
@@ -193,21 +209,42 @@ export function FormularioDoCheckout({
     }
   }
 
-  if (resposta) return <TelaDoResultado resposta={resposta} contexto={{ tipo: "contratacao", email: dados.email.trim() }} />;
+  if (resposta) {
+    // No link de volta com o contato guardado, o e-mail aparece escondido, como na tela.
+    const email = deVolta?.contato && !abertos.includes("contato") ? deVolta.contato.email : dados.email.trim();
+    return <TelaDoResultado resposta={resposta} contexto={{ tipo: "contratacao", email }} />;
+  }
+
+  const campos = { dados, erros, aoMudar: mudarDados };
+  const camposDaEmpresa = (
+    <CamposDaEmpresa {...campos} semCnpj={semCnpj} aoMudarSemCnpj={setSemCnpj} consultaCnpj={consultaCnpj} aoDigitarCnpj={aoDigitarCnpj} />
+  );
+  const camposDoEndereco = <CamposDoEndereco {...campos} consultaCep={consultaCep} aoDigitarCep={aoDigitarCep} />;
 
   const cartaoDaSecao = "rounded-2xl border bg-card p-5 shadow-sm sm:p-7";
 
   return (
     <>
-      <Faixa
-        rotulo="Contratação"
-        titulo={
-          <>
-            Falta pouco para <span className="highlight">começar</span>
-          </>
-        }
-        texto="Confira o que foi combinado, preencha os seus dados e escolha como pagar."
-      />
+      {deVolta ? (
+        <Faixa
+          rotulo="Contratação"
+          titulo={
+            <>
+              Que bom ter você <span className="highlight">de volta</span>
+            </>
+          }
+        />
+      ) : (
+        <Faixa
+          rotulo="Contratação"
+          titulo={
+            <>
+              Falta pouco para <span className="highlight">começar</span>
+            </>
+          }
+          texto="Confira o que foi combinado, preencha os seus dados e escolha como pagar."
+        />
+      )}
       <ConteudoDaFaixa>
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-8">
           {/* O pedido: em cima no celular, ao lado no computador. Um cartão só com os
@@ -215,6 +252,7 @@ export function FormularioDoCheckout({
               seção à parte (Lucas, 2026-11-21). */}
           <aside className="lg:sticky lg:top-6 lg:col-start-2 lg:row-start-1 lg:self-start" aria-label="Seu pedido">
             <ResumoDoPedido
+              titulo={deVolta ? "O que foi combinado" : undefined}
               pedido={pedido}
               forma={forma}
               parcelas={parcelas}
@@ -225,221 +263,39 @@ export function FormularioDoCheckout({
 
           <div className="space-y-6 lg:col-start-1">
             {/* Dados */}
-            <section aria-labelledby="titulo-dados" className={cartaoDaSecao}>
-              <h2 id="titulo-dados" className="text-lg font-semibold">
-                Seus dados
-              </h2>
-              <div className="mt-5 grid gap-4 sm:grid-cols-2">
-                <Campo id="whatsapp" rotulo="WhatsApp" erro={erros.whatsapp}>
+            {deVolta ? (
+              <DadosDeVolta
+                vistos={deVolta}
+                abertos={abertos}
+                aoMudarGrupo={mudarGrupo}
+                className={cartaoDaSecao}
+                contato={<CamposDoContato {...campos} />}
+                empresa={camposDaEmpresa}
+                endereco={camposDoEndereco}
+              />
+            ) : (
+              <section aria-labelledby="titulo-dados" className={cartaoDaSecao}>
+                <h2 id="titulo-dados" className="text-lg font-semibold">
+                  Seus dados
+                </h2>
+                <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                  <CamposDoContato {...campos} />
+                  {camposDaEmpresa}
+                </div>
+  
+                <h3 className="mt-7 text-sm font-semibold">Endereço</h3>
+                <div className="mt-3 grid gap-4 sm:grid-cols-6">{camposDoEndereco}</div>
+  
+                <Campo id="indicacao" rotulo="Alguém indicou você? (opcional)" className="mt-7" ajuda="O nome de quem indicou, para a gente agradecer.">
                   <input
-                    id="whatsapp"
-                    inputMode="tel"
-                    autoComplete="tel-national"
-                    placeholder="(00) 00000-0000"
-                    value={dados.whatsapp}
-                    onChange={(e) => mudarDados("whatsapp", mascaraWhatsApp(e.target.value))}
-                    className={estiloDoCampo}
-                    {...ariaDoErro("whatsapp", erros.whatsapp)}
-                  />
-                </Campo>
-                <Campo id="email" rotulo="E-mail" erro={erros.email}>
-                  <input
-                    id="email"
-                    type="email"
-                    inputMode="email"
-                    autoComplete="email"
-                    placeholder="voce@empresa.com.br"
-                    value={dados.email}
-                    onChange={(e) => mudarDados("email", e.target.value)}
-                    className={estiloDoCampo}
-                    {...ariaDoErro("email", erros.email)}
-                  />
-                </Campo>
-
-                {semCnpj ? (
-                  <Campo
-                    id="cpf"
-                    rotulo="CPF"
-                    erro={erros.cpf}
-                    className="sm:col-span-2"
-                    ajuda={
-                      <button type="button" onClick={() => setSemCnpj(false)} className="font-medium text-foreground underline underline-offset-4">
-                        Tenho CNPJ
-                      </button>
-                    }
-                  >
-                    <input
-                      id="cpf"
-                      inputMode="numeric"
-                      placeholder="000.000.000-00"
-                      value={dados.cpf}
-                      onChange={(e) => mudarDados("cpf", mascaraCpf(e.target.value))}
-                      className={estiloDoCampo}
-                      {...ariaDoErro("cpf", erros.cpf)}
-                    />
-                  </Campo>
-                ) : (
-                  <>
-                    <Campo
-                      id="cnpj"
-                      rotulo="CNPJ"
-                      erro={erros.cnpj}
-                      ajuda={
-                        <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                          <button
-                            type="button"
-                            onClick={() => setSemCnpj(true)}
-                            className="font-medium text-foreground underline underline-offset-4"
-                            data-sem-cnpj
-                          >
-                            Não tenho CNPJ
-                          </button>
-                          {consultaCnpj === "buscando" && (
-                            <span className="inline-flex items-center gap-1">
-                              <LoaderCircleIcon className="size-3 animate-spin" aria-hidden="true" /> Buscando a empresa…
-                            </span>
-                          )}
-                          {consultaCnpj === "falhou" && <span>Não achamos a empresa: preencha o nome abaixo.</span>}
-                        </span>
-                      }
-                    >
-                      <input
-                        id="cnpj"
-                        inputMode="numeric"
-                        placeholder="00.000.000/0000-00"
-                        value={dados.cnpj}
-                        onChange={(e) => aoDigitarCnpj(e.target.value)}
-                        className={estiloDoCampo}
-                        {...ariaDoErro("cnpj", erros.cnpj)}
-                      />
-                    </Campo>
-                    <Campo id="empresa" rotulo="Nome da empresa" erro={erros.empresa}>
-                      <input
-                        id="empresa"
-                        autoComplete="organization"
-                        value={dados.empresa}
-                        onChange={(e) => mudarDados("empresa", e.target.value)}
-                        className={estiloDoCampo}
-                        {...ariaDoErro("empresa", erros.empresa)}
-                      />
-                    </Campo>
-                  </>
-                )}
-
-                <Campo id="nome" rotulo="Seu nome completo" erro={erros.nome} className="sm:col-span-2">
-                  <input
-                    id="nome"
-                    autoComplete="name"
-                    value={dados.nome}
-                    onChange={(e) => mudarDados("nome", e.target.value)}
-                    className={estiloDoCampo}
-                    {...ariaDoErro("nome", erros.nome)}
-                  />
-                </Campo>
-              </div>
-
-              <h3 className="mt-7 text-sm font-semibold">Endereço</h3>
-              <div className="mt-3 grid gap-4 sm:grid-cols-6">
-                <Campo
-                  id="cep"
-                  rotulo="CEP"
-                  erro={erros.cep}
-                  className="sm:col-span-3"
-                  ajuda={
-                    consultaCep === "buscando" ? (
-                      <span className="inline-flex items-center gap-1">
-                        <LoaderCircleIcon className="size-3 animate-spin" aria-hidden="true" /> Buscando o endereço…
-                      </span>
-                    ) : consultaCep === "falhou" ? (
-                      "Não achamos o CEP: preencha o endereço abaixo."
-                    ) : undefined
-                  }
-                >
-                  <input
-                    id="cep"
-                    inputMode="numeric"
-                    autoComplete="postal-code"
-                    placeholder="00000-000"
-                    value={dados.cep}
-                    onChange={(e) => aoDigitarCep(e.target.value)}
-                    className={estiloDoCampo}
-                    {...ariaDoErro("cep", erros.cep)}
-                  />
-                </Campo>
-                <Campo id="numero" rotulo="Número" erro={erros.numero} className="sm:col-span-3">
-                  <input
-                    id="numero"
-                    value={dados.numero}
-                    onChange={(e) => mudarDados("numero", e.target.value)}
-                    className={estiloDoCampo}
-                    {...ariaDoErro("numero", erros.numero)}
-                  />
-                </Campo>
-                <Campo id="endereco" rotulo="Endereço" erro={erros.endereco} className="sm:col-span-6">
-                  <input
-                    id="endereco"
-                    autoComplete="address-line1"
-                    value={dados.endereco}
-                    onChange={(e) => mudarDados("endereco", e.target.value)}
-                    className={estiloDoCampo}
-                    {...ariaDoErro("endereco", erros.endereco)}
-                  />
-                </Campo>
-                <Campo id="bairro" rotulo="Bairro" erro={erros.bairro} className="sm:col-span-3">
-                  <input
-                    id="bairro"
-                    value={dados.bairro}
-                    onChange={(e) => mudarDados("bairro", e.target.value)}
-                    className={estiloDoCampo}
-                    {...ariaDoErro("bairro", erros.bairro)}
-                  />
-                </Campo>
-                <Campo id="complemento" rotulo="Complemento (opcional)" className="sm:col-span-3">
-                  <input
-                    id="complemento"
-                    autoComplete="address-line2"
-                    value={dados.complemento}
-                    onChange={(e) => mudarDados("complemento", e.target.value)}
+                    id="indicacao"
+                    value={dados.indicacao}
+                    onChange={(e) => mudarDados("indicacao", e.target.value)}
                     className={estiloDoCampo}
                   />
                 </Campo>
-                <Campo id="cidade" rotulo="Cidade" erro={erros.cidade} className="sm:col-span-4">
-                  <input
-                    id="cidade"
-                    autoComplete="address-level2"
-                    value={dados.cidade}
-                    onChange={(e) => mudarDados("cidade", e.target.value)}
-                    className={estiloDoCampo}
-                    {...ariaDoErro("cidade", erros.cidade)}
-                  />
-                </Campo>
-                <Campo id="uf" rotulo="Estado" erro={erros.uf} className="sm:col-span-2">
-                  <Seletor
-                    id="uf"
-                    autoComplete="address-level1"
-                    value={dados.uf}
-                    onChange={(e) => mudarDados("uf", e.target.value)}
-                    {...ariaDoErro("uf", erros.uf)}
-                  >
-                    <option value="">Escolha</option>
-                    {estados.map((uf) => (
-                      <option key={uf} value={uf}>
-                        {uf}
-                      </option>
-                    ))}
-                  </Seletor>
-                </Campo>
-              </div>
-
-              <Campo id="indicacao" rotulo="Alguém indicou você? (opcional)" className="mt-7" ajuda="O nome de quem indicou, para a gente agradecer.">
-                <input
-                  id="indicacao"
-                  value={dados.indicacao}
-                  onChange={(e) => mudarDados("indicacao", e.target.value)}
-                  className={estiloDoCampo}
-                />
-              </Campo>
-            </section>
+              </section>
+            )}
 
             {/* Pagamento */}
             <section aria-labelledby="titulo-pagamento" className={cartaoDaSecao}>
@@ -520,5 +376,84 @@ export function FormularioDoCheckout({
         </div>
       </ConteudoDaFaixa>
     </>
+  );
+}
+
+/** "Seus dados" no link de volta: um cartão por grupo, com os dados em parte (desenho
+ * autorizado, Tela 2A). Sem nada guardado, todos abrem para preencher. */
+function DadosDeVolta({
+  vistos,
+  abertos,
+  aoMudarGrupo,
+  className,
+  contato,
+  empresa,
+  endereco,
+}: {
+  vistos: Vistos;
+  abertos: Grupo[];
+  aoMudarGrupo: (g: Grupo, aberto: boolean) => void;
+  className: string;
+  contato: React.ReactNode;
+  empresa: React.ReactNode;
+  endereco: React.ReactNode;
+}) {
+  const { contato: c, empresa: e, endereco: a } = vistos;
+  const nadaGuardado = !c && !e && !a;
+  return (
+    <section aria-labelledby="titulo-dados" className={className} data-de-volta>
+      <h2 id="titulo-dados" className="text-lg font-semibold">
+        Seus dados
+      </h2>
+      <p className="mt-1 text-sm leading-6 text-muted-foreground">
+        {nadaGuardado ? "Preencha os seus dados." : "São os da sua última contratação. Confira e troque só o que mudou."}
+      </p>
+      <div className="mt-5 space-y-4">
+        <GrupoDeVolta
+          grupo="contato"
+          linhas={c && [["WhatsApp", c.whatsapp], ["E-mail", c.email]]}
+          aberto={abertos.includes("contato")}
+          aoMudar={(x) => aoMudarGrupo("contato", x)}
+          primeiroCampo="whatsapp"
+        >
+          <div className="grid gap-4 sm:grid-cols-2">{contato}</div>
+        </GrupoDeVolta>
+        <GrupoDeVolta
+          grupo="empresa"
+          linhas={
+            e && [
+              ...(e.nome ? [["Nome", e.nome] as [string, string]] : []),
+              [e.tipo === "cnpj" ? "CNPJ" : "CPF", e.documento],
+              [e.tipo === "cnpj" ? "Responsável" : "Nome", e.responsavel],
+            ]
+          }
+          aberto={abertos.includes("empresa")}
+          aoMudar={(x) => aoMudarGrupo("empresa", x)}
+          primeiroCampo="cnpj"
+          // A frase da decisão 3 do Lucas (2026-11-29), pelo documento guardado.
+          nota={
+            e?.tipo === "cpf"
+              ? "Agora tem CNPJ? É só escolher Mudou e preencher de novo."
+              : "Mudou o CNPJ? É só escolher Mudou e preencher de novo."
+          }
+        >
+          <div className="grid gap-4 sm:grid-cols-2">{empresa}</div>
+        </GrupoDeVolta>
+        <GrupoDeVolta
+          grupo="endereco"
+          linhas={a && [["Endereço", a.rua], ["Bairro", a.bairro], ["Cidade", a.cidade]]}
+          aberto={abertos.includes("endereco")}
+          aoMudar={(x) => aoMudarGrupo("endereco", x)}
+          primeiroCampo="cep"
+        >
+          <div className="grid gap-4 sm:grid-cols-6">{endereco}</div>
+        </GrupoDeVolta>
+      </div>
+      {!nadaGuardado && (
+        <p className="mt-4 text-xs leading-5 text-muted-foreground">
+          Por segurança, uma parte dos dados fica escondida. Os dados completos já estão guardados com a gente.
+        </p>
+      )}
+    </section>
   );
 }
