@@ -7,7 +7,9 @@
 // - Só o plano mensal (Google Ads ou manutenção): a 1ª mensalidade é uma
 //   cobrança avulsa (Pix em 3 dias ou cartão na hora) e a assinatura começa no
 //   mesmo dia do mês seguinte, para as próximas caírem no dia da contratação
-//   (Termos, seção 7). No cartão, a assinatura cobra o mesmo cartão sozinha.
+//   (Termos, seção 7). No cartão, a assinatura nasce aqui e cobra o mesmo cartão
+//   sozinha. No Pix, ela só nasce no dia útil seguinte ao pagamento, pelo painel
+//   (plano da cobrança, Fase 1): aqui, o painel recebe só a assinatura prevista.
 // - A mensalidade do combo e a manutenção depois da entrega não são cobradas
 //   aqui: vão pelo link que o Lucas manda depois.
 //
@@ -26,7 +28,7 @@ import { soDigitos } from "./campos";
 import { servicosDoLink } from "./catalogo";
 import { gestaoDoLink } from "./gestao";
 import { dadosGuardados } from "./guardados";
-import { avisarAssinaturaQueFalhou, avisarContratacao, linkDoPainel } from "./painel";
+import { avisarAssinaturaQueFalhou, avisarContratacao, linkDoPainel, type AssinaturaPrevista } from "./painel";
 import { pontosDosTermos } from "./termos";
 import { hojeEmSaoPaulo, montarPedido, type Data, type Forma } from "./pedido";
 import { cartaoVazio, dadosVazios, validarDados, type Cartao, type Dados } from "./validacao";
@@ -265,19 +267,13 @@ export async function contratar(
   // A cobrança que já existia pode ser de outra forma (ex.: Pix já pago e agora o cartão).
   const forma: Forma = cobranca.billingType === "PIX" ? "pix" : "cartao";
 
+  const assinatura: (Mensalidade & { proximo: string }) | null =
+    mensais.length > 0 && proxima
+      ? { cliente, slugs: mensais.map((l) => l.slug), total: totalMensal, billingType, proximo: proxima, referencia, cartao }
+      : null;
+  // No Pix, quem não paga não fica com assinatura: o painel a cria depois do pagamento.
   let semAssinatura = "";
-  if (mensais.length > 0 && proxima) {
-    semAssinatura = await garantirAssinatura({
-      cliente,
-      slugs: mensais.map((l) => l.slug),
-      total: totalMensal,
-      billingType,
-      proximo: proxima,
-      referencia,
-      cartao,
-      conferir: vez.jaExistia,
-    });
-  }
+  if (assinatura && forma === "cartao") semAssinatura = await garantirAssinatura({ ...assinatura, conferir: vez.jaExistia });
 
   // O painel registra o cliente, o aceite e, se já pagou, começa a Entrada. Se ele
   // não responder, a tentativa fica incerta: a próxima acha a cobrança e registra.
@@ -291,6 +287,7 @@ export async function contratar(
     asaas_cobranca: cobranca.id,
     pago: SITUACOES_PAGAS.includes(cobranca.status),
     ...(link.de_volta ? { mudou } : {}),
+    ...(assinatura ? { assinatura_prevista: assinaturaPrevista(assinatura, forma) } : {}),
     dados: {
       empresa: semCnpj ? "" : d.empresa,
       documento,
@@ -317,13 +314,13 @@ export async function contratar(
   });
 
   await vez.terminar(registrado);
-  if (semAssinatura && proxima) {
+  if (semAssinatura && assinatura) {
     await avisarAssinaturaQueFalhou({
       codigo: p.codigo,
       asaas_cliente: cliente,
       asaas_cobranca: cobranca.id,
       valor: reaisDoAsaas(totalMensal),
-      proximo: proxima,
+      proximo: assinatura.proximo,
       forma: p.forma,
       motivo: semAssinatura,
     });
@@ -381,6 +378,12 @@ type Mensalidade = {
 };
 
 const nomesNaCobranca = (slugs: string[]) => slugs.map((s) => nomeNaCobranca[s] ?? s).join(" + ");
+const descricaoDaAssinatura = (slugs: string[]) => `${nomesNaCobranca(slugs)} · mensalidade · Adsgator`;
+
+/** A assinatura que garantirAssinatura criaria, no formato que o painel confere. */
+export function assinaturaPrevista(m: Mensalidade & { proximo: string }, forma: Forma): AssinaturaPrevista {
+  return { valor: reaisDoAsaas(m.total), proximo: m.proximo, forma, descricao: descricaoDaAssinatura(m.slugs), referencia: m.referencia };
+}
 
 /** A 1ª mensalidade numa cobrança avulsa (Pix com vencimento, cartão na hora). Usada
  * pela contratação (só o plano mensal) e pelo link da mensalidade (combo e manutenção
@@ -398,9 +401,10 @@ export function criarPrimeiraMensalidade(m: Mensalidade & { vencimento: string }
 }
 
 /**
- * A assinatura com as próximas mensalidades, a partir de `proximo`. A 1ª já foi criada (e, no
- * cartão, paga), então a pessoa nunca vê erro: tenta 3 vezes e devolve o motivo se não nasceu
- * (vazio quando deu certo), para o painel avisar o Lucas (decisão 3 A, 2026-11-23).
+ * A assinatura com as próximas mensalidades, a partir de `proximo`, só no cartão (no Pix, o painel
+ * cria depois do pagamento). A 1ª já foi cobrada no cartão, então a pessoa nunca vê erro: tenta 3
+ * vezes e devolve o motivo se não nasceu (vazio quando deu certo), para o painel avisar o Lucas
+ * (decisão 3 A, 2026-11-23).
  */
 export async function garantirAssinatura(m: Mensalidade & { proximo: string; conferir: boolean }): Promise<string> {
   let motivo = "";
@@ -417,7 +421,7 @@ export async function garantirAssinatura(m: Mensalidade & { proximo: string; con
         value: reaisDoAsaas(m.total),
         nextDueDate: m.proximo,
         cycle: "MONTHLY",
-        description: `${nomesNaCobranca(m.slugs)} · mensalidade · Adsgator`,
+        description: descricaoDaAssinatura(m.slugs),
         externalReference: m.referencia,
         ...m.cartao,
       });

@@ -108,6 +108,25 @@ export type AvisoDeContratacao = {
    * só esses e anota na linha do tempo o que mudou. */
   mudou?: Grupo[];
   aceite: { em: string; ip: string; navegador: string; termos_versao: string; pontos: string[] };
+  /** Só quando há mensalidade hoje (sem página nem site). */
+  assinatura_prevista?: AssinaturaPrevista;
+};
+
+/**
+ * A assinatura que o checkout criaria no Asaas. No Pix, quem cria é o painel, no dia útil seguinte
+ * ao pagamento, pela tarefa "Criar a assinatura"; no cartão, o checkout já criou, e ela fica só de
+ * registro. O banco do painel confere exatamente estes 5 campos: fora do formato, a tarefa não nasce.
+ */
+export type AssinaturaPrevista = {
+  /** Em reais, até 2 casas. */
+  valor: number;
+  /** O 1º vencimento da assinatura (aaaa-mm-dd). */
+  proximo: string;
+  /** A forma da cobrança que existe, não a que a tela pediu. */
+  forma: "pix" | "cartao";
+  descricao: string;
+  /** "checkout:CÓDIGO" ou "mensalidade:CÓDIGO", a do link. */
+  referencia: string;
 };
 
 export const avisarContratacao = (aviso: AvisoDeContratacao) => avisar("/api/checkout/contratacao", aviso);
@@ -124,5 +143,5 @@ export const avisarAssinaturaQueFalhou = (falha: {
   motivo: string;
 }) => avisar("/api/checkout/assinatura", falha);
 
-export const avisarMensalidade = (aviso: { codigo: string; asaas_cobranca: string; pago: boolean }) =>
+export const avisarMensalidade = (aviso: { codigo: string; asaas_cobranca: string; pago: boolean; assinatura_prevista: AssinaturaPrevista }) =>
   avisar("/api/checkout/mensalidade", aviso);

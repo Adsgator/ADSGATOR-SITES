@@ -170,6 +170,11 @@ const link = (codigo, servicos, tipo = "contratacao", asaas_id = null, gestao = 
   links.set(codigo, { tipo, servicos, dia_gerado: new Date().toISOString().slice(0, 10), valido: true, pago: false, cliente: { nome: "x", empresa: "", asaas_id }, ...gestao });
 // As cobranças de verdade (sem a que a assinatura gera para o mês seguinte).
 const cobrancas = () => pagamentos.filter((p) => !p.deleted && !p.subscription);
+// Os 5 campos exatos que o banco do painel confere (private.assinatura_prevista_valida).
+const formatoDaPrevista = (p) =>
+  !!p && Object.keys(p).sort().join() === "descricao,forma,proximo,referencia,valor" && typeof p.valor === "number" && Math.round(p.valor * 100) === p.valor * 100 &&
+  /^\d{4}-\d{2}-\d{2}$/.test(p.proximo) && ["pix", "cartao"].includes(p.forma) && p.descricao.trim().length > 0 && p.descricao.length <= 500 &&
+  /^(checkout|mensalidade):[A-Z0-9]{6}$/.test(p.referencia);
 
 try {
   for (let i = 0; i < 60; i++) {
@@ -265,11 +270,32 @@ try {
   await contratar("ASP222", "cartao");
   check("assinatura que nasceu sem a resposta não é criada de novo nem avisada", assinaturas.length === 1 && falhasDeAssinatura.length === 0);
   zerar();
+  link("ASC222", ["google-ads"]);
+  await contratar("ASC222", "cartao");
+  const noCartao = contratacoes.at(-1)?.assinatura_prevista;
+  check("assinatura no cartão: uma só, sem aviso", assinaturas.length === 1 && falhasDeAssinatura.length === 0);
+  check("e a prevista é a assinatura criada, no cartão", formatoDaPrevista(noCartao) && noCartao.forma === "cartao" && noCartao.referencia === "checkout:ASC222" &&
+    noCartao.valor === assinaturas[0].value && noCartao.proximo === assinaturas[0].nextDueDate && noCartao.descricao === assinaturas[0].description, JSON.stringify(noCartao));
+
+  // No Pix, a assinatura nasce no painel, no dia útil seguinte ao pagamento (plano da cobrança, Fase 1).
+  zerar();
   link("ASK222", ["google-ads"]);
-  await contratar("ASK222", "pix");
-  check("assinatura normal: uma só, sem aviso", assinaturas.length === 1 && falhasDeAssinatura.length === 0);
+  const noPix = await contratar("ASK222", "pix");
+  const prevista = contratacoes.at(-1)?.assinatura_prevista;
+  check("Pix: nenhuma assinatura no Asaas, sem aviso de falha", noPix.j.ok === true && assinaturas.length === 0 && modo.tentativasDeAssinatura === undefined && falhasDeAssinatura.length === 0);
+  check("Pix: o painel recebe a prevista, no formato exato", formatoDaPrevista(prevista) && prevista.forma === "pix" && prevista.valor === 500 &&
+    prevista.proximo === noPix.j.proxima && prevista.referencia === "checkout:ASK222" && prevista.descricao === "Taxa de gestão de Google Ads · mensalidade · Adsgator", JSON.stringify(prevista));
   const pixDeNovo = await contratar("ASK222", "pix");
-  check("de novo: o mesmo Pix (e não o do mês seguinte) e a mesma assinatura", assinaturas.length === 1 && cobrancas().length === 1 && pixDeNovo.j.cobranca === cobrancas()[0].id);
+  check("de novo: o mesmo Pix, sem assinatura, e a mesma prevista", assinaturas.length === 0 && cobrancas().length === 1 && pixDeNovo.j.cobranca === cobrancas()[0].id &&
+    JSON.stringify(contratacoes.at(-1)?.assinatura_prevista) === JSON.stringify(prevista));
+  pagamentos[0].status = "RECEIVED";
+  await contratar("ASK222", "cartao");
+  check("Pix pago e a pessoa tenta o cartão: sem assinatura, a prevista diz Pix", assinaturas.length === 0 && cobrancas().length === 1 &&
+    contratacoes.at(-1).pago === true && contratacoes.at(-1).assinatura_prevista?.forma === "pix");
+  zerar();
+  link("PAG222", ["landing-page"]);
+  await contratar("PAG222", "pix");
+  check("criação (página): sem prevista", contratacoes.length === 1 && !("assinatura_prevista" in contratacoes[0]));
 
   // A mensalidade pelo link.
   zerar();
@@ -288,6 +314,19 @@ try {
   link("MDU222", ["google-ads"], "mensalidade", "cus_9");
   await Promise.all([pagarMensalidade("MDU222", "cartao"), pagarMensalidade("MDU222", "cartao")]);
   check("mensalidade: dois pedidos juntos, uma cobrança e uma assinatura", cobrancas().length === 1 && assinaturas.length === 1, `${cobrancas().length} e ${assinaturas.length}`);
+  const menCartao = mensalidades.at(-1)?.assinatura_prevista;
+  check("mensalidade no cartão: a prevista é a assinatura criada", formatoDaPrevista(menCartao) && menCartao.forma === "cartao" && menCartao.referencia === "mensalidade:MDU222" &&
+    menCartao.valor === assinaturas[0]?.value && menCartao.proximo === assinaturas[0]?.nextDueDate && menCartao.descricao === assinaturas[0]?.description, JSON.stringify(menCartao));
+  zerar();
+  clientes.push({ id: "cus_9", name: "[TESTE] Cliente", cpfCnpj: "52998224725", email: "teste@exemplo.com.br", postalCode: "01001000", addressNumber: "1", mobilePhone: "19999990000" });
+  link("MPX222", ["google-ads"], "mensalidade", "cus_9");
+  const menPix = await pagarMensalidade("MPX222", "pix");
+  const menPrevista = mensalidades.at(-1)?.assinatura_prevista;
+  check("mensalidade no Pix: nenhuma assinatura, e o painel recebe a prevista", menPix.j.ok === true && assinaturas.length === 0 && mensalidades.length === 1 && mensalidades[0].pago === false &&
+    formatoDaPrevista(menPrevista) && menPrevista.forma === "pix" && menPrevista.valor === 500 && menPrevista.proximo === menPix.j.proxima && menPrevista.referencia === "mensalidade:MPX222",
+    JSON.stringify(menPrevista));
+  const menPixDeNovo = await pagarMensalidade("MPX222", "pix");
+  check("mensalidade no Pix de novo: o mesmo Pix, sem assinatura", menPixDeNovo.j.cobranca === menPix.j.cobranca && assinaturas.length === 0 && cobrancas().length === 1);
 
   // A gestão do Google Ads que vem no link (faixas da gestão). O banco do painel não aceita
   // link com Google Ads sem a gestão nem com ela quebrada; o painel falso aceita, para

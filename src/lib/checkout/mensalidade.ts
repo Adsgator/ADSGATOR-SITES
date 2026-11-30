@@ -2,7 +2,8 @@
 // depois da entrega), no servidor. Decisões do Lucas (2026-11-21): a 1ª vence
 // em 3 dias a partir do dia em que o link foi gerado, e esse dia é o das
 // próximas; o cliente paga lendo o que contrata, e a assinatura nasce no
-// Asaas. Os Termos já foram aceitos na contratação. O link é o código gerado
+// Asaas (no cartão, aqui; no Pix, pelo painel, no dia útil seguinte ao
+// pagamento: plano da cobrança, Fase 1). Os Termos já foram aceitos na contratação. O link é o código gerado
 // no painel (decisão 1 A, 2026-11-21): é de lá que vêm o cliente, o serviço, o
 // dia em que foi gerado e, no Google Ads, a gestão da contratação (faixas da
 // gestão, 2026-11-29).
@@ -11,6 +12,7 @@ import * as asaas from "./asaas";
 import { soDigitos } from "./campos";
 import { precoDoCatalogo, servicoPorSlug, type Servico } from "./catalogo";
 import {
+  assinaturaPrevista,
   cartaoParaOAsaas,
   criarPrimeiraMensalidade,
   dataIso,
@@ -183,9 +185,18 @@ export async function pagarMensalidade(
   });
   if (!vez.ok) return { status: vez.status, corpo: { ok: false, erro: vez.erro } };
   const { cobranca } = vez;
-  const semAssinatura = await garantirAssinatura({ ...mensalidade, proximo: datas.proximo, conferir: vez.jaExistia });
+  // A cobrança que já existia pode ser de outra forma. No Pix, a assinatura nasce pelo painel,
+  // no dia útil seguinte ao pagamento; quem não paga não fica com assinatura.
+  const forma: Forma = cobranca.billingType === "PIX" ? "pix" : "cartao";
+  const assinatura = { ...mensalidade, proximo: datas.proximo };
+  const semAssinatura = forma === "cartao" ? await garantirAssinatura({ ...assinatura, conferir: vez.jaExistia }) : "";
   // O painel marca o link (pago no cartão; no Pix, quando o webhook trouxer o pagamento).
-  const registrado = await avisarMensalidade({ codigo: link.id, asaas_cobranca: cobranca.id, pago: SITUACOES_PAGAS.includes(cobranca.status) });
+  const registrado = await avisarMensalidade({
+    codigo: link.id,
+    asaas_cobranca: cobranca.id,
+    pago: SITUACOES_PAGAS.includes(cobranca.status),
+    assinatura_prevista: assinaturaPrevista(assinatura, forma),
+  });
   await vez.terminar(registrado);
   if (semAssinatura) {
     await avisarAssinaturaQueFalhou({

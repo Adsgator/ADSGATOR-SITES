@@ -169,6 +169,16 @@ try {
         const doPix = (await cobrancasComRef(refPix)).filter((x) => !x.subscription);
         check(`${rotulo}: sem cobrança a mais`, doPix.length === 1 && doPix[0].dueDate === noPix, doPix.map((x) => x.dueDate).join(", "));
         check(`${rotulo}: o Pix com a gestão de R$ 500 do link`, doPix[0]?.value === 500, String(doPix[0]?.value));
+        // No Pix, a assinatura nasce pelo painel, no dia útil seguinte ao pagamento (plano da
+        // cobrança do painel, Fase 1): aqui, nenhuma; no painel, a prevista.
+        const assinaturasDoPix = ((await asaas("GET", `/subscriptions?customer=${cliente.id}&limit=100`)).data ?? []).filter((a) => a.externalReference === refPix);
+        check(`${rotulo}: no Pix, nenhuma assinatura antes do pagamento`, assinaturasDoPix.length === 0, JSON.stringify(assinaturasDoPix.map((a) => a.id)));
+        const previstaDoPix = (await umDoPainel("select assinatura_prevista from public.checkout_links where codigo = $1", [new URL(urlPix).pathname.slice(1)]))?.assinatura_prevista;
+        check(
+          `${rotulo}: painel: no Pix, a prevista guardada (R$ 500, no Pix)`,
+          previstaDoPix?.forma === "pix" && previstaDoPix.valor === 500 && previstaDoPix.referencia === refPix && /^\d{4}-\d{2}-\d{2}$/.test(previstaDoPix.proximo),
+          JSON.stringify(previstaDoPix),
+        );
       }
 
       check(`${rotulo}: nenhum pedido ao Google`, doGoogle.length === 0, doGoogle[0]);

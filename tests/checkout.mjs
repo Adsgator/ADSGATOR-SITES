@@ -123,6 +123,23 @@ try {
     .map((x) => x.dueDate);
   check("sandbox: assinatura no mesmo dia do mês seguinte, no cartão", vencimentos.includes(esperado) && assinaturas.every((a) => a.billingType === "CREDIT_CARD"), `${esperado} · ${vencimentos.join(", ")}`);
 
+  // Só o Google Ads no Pix: nenhuma assinatura no Asaas. O painel guarda a prevista e cria a
+  // assinatura no dia útil seguinte ao pagamento (plano da cobrança do painel, Fase 1).
+  const codPix = await codigo(["google-ads"]);
+  const soAdsPix = await enviar({ ...base, codigo: codPix, forma: "pix", cartao: {} });
+  check("sandbox: Google Ads no Pix gera o Pix", soAdsPix.j.ok && soAdsPix.j.forma === "pix", JSON.stringify(soAdsPix.j));
+  const assinaturasDoPix = ((await asaas(`/subscriptions?customer=${cliente}&limit=100`)).data ?? []).filter((a) => a.externalReference === `checkout:${codPix}`);
+  check("sandbox: no Pix, nenhuma assinatura antes do pagamento", assinaturasDoPix.length === 0, JSON.stringify(assinaturasDoPix.map((a) => a.id)));
+  const prevista = (await umDoPainel(
+    "select k.assinatura_prevista from public.checkout_contratacoes k join public.checkout_links l on l.id = k.link_id where l.codigo = $1",
+    [codPix],
+  ))?.assinatura_prevista;
+  check(
+    "painel: no Pix, a prevista guardada (R$ 500, no Pix, no mesmo dia do mês seguinte)",
+    prevista?.forma === "pix" && prevista.valor === 500 && prevista.proximo === esperado && prevista.referencia === `checkout:${codPix}`,
+    JSON.stringify(prevista),
+  );
+
   // A gestão vem do link (faixas da gestão): as três faixas e o sob medida, cobradas pelo
   // valor do link no Asaas, com o pedido alterado à mão (o valor e a gestão no corpo são
   // ignorados), e a contratação no painel com a gestão e o ponto do limite no aceite.
