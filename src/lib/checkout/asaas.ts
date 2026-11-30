@@ -14,6 +14,8 @@
 // - as cobranças podem ser buscadas pela referência (externalReference), e as que a
 //   assinatura gera vêm com o campo subscription.
 
+import type { CadastroDoAsaas } from "./volta";
+
 const TEMPO_LIMITE_MS = 65_000;
 
 export class ErroDoAsaas extends Error {
@@ -31,7 +33,7 @@ export function noSandbox() {
   return (process.env.ASAAS_API_URL ?? "").includes("sandbox");
 }
 
-async function chamar<T>(metodo: "GET" | "POST" | "DELETE", caminho: string, corpo?: unknown): Promise<T> {
+async function chamar<T>(metodo: "GET" | "POST" | "PUT" | "DELETE", caminho: string, corpo?: unknown): Promise<T> {
   const url = process.env.ASAAS_API_URL;
   const chave = process.env.ASAAS_API_KEY;
   if (!url || !chave) throw new Error("ASAAS_API_URL ou ASAAS_API_KEY não configurada");
@@ -134,21 +136,25 @@ export async function qrCodeDoPix(cobranca: string) {
   return chamar<QrCodeDoPix>("GET", `/payments/${cobranca}/pixQrCode`);
 }
 
-export type ClienteDoAsaas = {
+export type ClienteDoAsaas = CadastroDoAsaas & {
   id: string;
   name: string;
-  email?: string;
   cpfCnpj: string;
-  mobilePhone?: string;
-  phone?: string;
-  postalCode?: string;
-  addressNumber?: string;
-  complement?: string;
   deleted?: boolean;
 };
 
 export async function clientePorId(cliente: string) {
   return chamar<ClienteDoAsaas>("GET", `/customers/${cliente}`);
+}
+
+/**
+ * Atualiza o cadastro no mesmo id (link de volta, decisão B1). Só os campos que vierem mudam;
+ * o "" apaga. Não muda as cobranças nem as assinaturas que já existem (docs.asaas.com,
+ * "Atualizar cliente existente"). Conferido no sandbox em 2026-11-30: aceita um CPF ou CNPJ
+ * que já está em outro cadastro, e recusa (400) só o documento inválido.
+ */
+export async function atualizarCliente(cliente: string, campos: Partial<Record<keyof DadosDoCliente, string>>) {
+  await chamar("PUT", `/customers/${cliente}`, campos);
 }
 
 /** As assinaturas do cliente (até 100; um cliente da Adsgator tem poucas). */

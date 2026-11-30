@@ -3,6 +3,8 @@
 // contratação e a mensalidade. Autoriza com o cabeçalho x-checkout-segredo
 // (CHECKOUT_PAINEL_SEGREDO, o mesmo nos dois projetos; nunca vai ao navegador).
 
+import type { Grupo } from "./volta";
+
 const TEMPO_LIMITE_MS = 8_000;
 
 export type LinkDoPainel = {
@@ -18,6 +20,13 @@ export type LinkDoPainel = {
   valido: boolean;
   pago: boolean;
   cliente: { nome: string; empresa: string; asaas_id: string | null };
+  /** Só no link de volta, para quem já foi cliente (passo 3b): os dados da última contratação
+   * paga (como o checkout gravou, com "documento") e o e-mail e o telefone da ficha. Vêm
+   * completos e ficam no servidor: a tela recebe só o escondido (volta.ts). Com o link vencido
+   * ou pago, nulos; nos outros links, as chaves não vêm. */
+  de_volta?: boolean;
+  dados_anteriores?: Record<string, unknown> | null;
+  contato?: { email?: string; telefone?: string } | null;
 };
 
 async function chamar(metodo: "GET" | "POST", caminho: string, corpo?: unknown) {
@@ -95,6 +104,9 @@ export type AvisoDeContratacao = {
   asaas_cobranca: string;
   pago: boolean;
   dados: Record<string, string>;
+  /** Só no link de volta, sempre (também vazia): os grupos que mudaram. O painel troca na ficha
+   * só esses e anota na linha do tempo o que mudou. */
+  mudou?: Grupo[];
   aceite: { em: string; ip: string; navegador: string; termos_versao: string; pontos: string[] };
 };
 

@@ -12,6 +12,12 @@
 //   aqui: vão pelo link que o Lucas manda depois.
 //
 // Um pagamento por vez em cada link, com a mesma referência: ver vez.ts.
+//
+// Link de volta (quem já foi cliente; plano geral do painel, passo 3b): os grupos "Está certo"
+// usam os dados guardados, relidos aqui (guardados.ts), e o que veio da tela neles é ignorado;
+// os que mudaram passam pelas checagens de hoje. O cliente do Asaas é o do link, atualizado
+// antes de cobrar com o que mudou, também o documento (decisão B1). Se o Asaas recusar, nada
+// é cobrado.
 
 import { VERSAO_DOS_TERMOS } from "@/config/checkout";
 
@@ -19,11 +25,13 @@ import * as asaas from "./asaas";
 import { soDigitos } from "./campos";
 import { servicosDoLink } from "./catalogo";
 import { gestaoDoLink } from "./gestao";
+import { dadosGuardados } from "./guardados";
 import { avisarAssinaturaQueFalhou, avisarContratacao, linkDoPainel } from "./painel";
 import { pontosDosTermos } from "./termos";
 import { hojeEmSaoPaulo, montarPedido, type Data, type Forma } from "./pedido";
 import { cartaoVazio, dadosVazios, validarDados, type Cartao, type Dados } from "./validacao";
 import { cobrarUmaVez, SITUACOES_PAGAS } from "./vez";
+import { cadastroParaOAsaas, juntar, lerMudou, observacoesComResponsavel, type Fonte, type Grupo } from "./volta";
 
 export type PedidoDeContratacao = {
   /** O código do link gerado no painel: é dele que vêm os serviços. */
@@ -34,6 +42,8 @@ export type PedidoDeContratacao = {
   dados: Dados;
   cartao: Cartao;
   aceite: boolean;
+  /** Só no link de volta: os grupos abertos na tela (os que mudaram e os sem dado guardado). */
+  mudou: Grupo[] | null;
 };
 
 export type RespostaDaContratacao =
@@ -89,6 +99,7 @@ export function lerPedido(corpo: unknown): PedidoDeContratacao | null {
     dados,
     cartao,
     aceite: c.aceite === true,
+    mudou: lerMudou(c.mudou),
   };
 }
 
@@ -134,7 +145,24 @@ export async function contratar(
     return { status: 400, corpo: { ok: false, erro: "Este link de contratação não é válido. Fale com a gente no WhatsApp." } };
   if (!p.aceite) return { status: 400, corpo: { ok: false, erro: "Para contratar, aceite os Termos de Serviço." } };
 
-  const campos = validarDados(p.dados, p.cartao, p.semCnpj, p.forma);
+  let doPedido: Fonte = { dados: p.dados, semCnpj: p.semCnpj };
+  let mudou: Grupo[] | undefined;
+  const clienteDoLink = link.de_volta ? link.cliente.asaas_id : null;
+  if (link.de_volta) {
+    if (!clienteDoLink)
+      return { status: 400, corpo: { ok: false, erro: "Este link de contratação não é válido. Fale com a gente no WhatsApp." } };
+    mudou = p.mudou ?? [];
+    const juntos = juntar(await dadosGuardados(link, p.codigo, { tolerante: false }), p.dados, p.semCnpj, mudou);
+    if (!juntos)
+      return {
+        status: 409,
+        corpo: { ok: false, erro: "Os seus dados guardados mudaram enquanto a página estava aberta. Nada foi cobrado. Recarregue a página e confira de novo." },
+      };
+    doPedido = juntos;
+  }
+  const semCnpj = doPedido.semCnpj;
+
+  const campos = validarDados(doPedido.dados, p.cartao, semCnpj, p.forma);
   if (Object.keys(campos).length > 0)
     return { status: 400, corpo: { ok: false, erro: "Confira os dados destacados.", campos } };
 
@@ -142,8 +170,8 @@ export async function contratar(
   if (p.parcelas < 1 || p.parcelas > pedido.maxParcelas)
     return { status: 400, corpo: { ok: false, erro: "Confira o número de parcelas." } };
 
-  const d = p.dados;
-  const documento = soDigitos(p.semCnpj ? d.cpf : d.cnpj);
+  const d = doPedido.dados;
+  const documento = soDigitos(semCnpj ? d.cpf : d.cnpj);
   const telefone = soDigitos(d.whatsapp);
   const cep = soDigitos(d.cep);
   const observacoes = [`Responsável: ${d.nome}`, d.indicacao && `Indicado por: ${d.indicacao}`, "Cadastro pelo checkout"]
@@ -153,8 +181,8 @@ export async function contratar(
   const acharOuCriarCliente = async () =>
     (await asaas.clientePorDocumento(documento)) ??
     asaas.criarCliente({
-      name: p.semCnpj ? d.nome : d.empresa,
-      company: p.semCnpj ? undefined : d.empresa,
+      name: semCnpj ? d.nome : d.empresa,
+      company: semCnpj ? undefined : d.empresa,
       cpfCnpj: documento,
       email: d.email,
       mobilePhone: telefone,
@@ -199,31 +227,38 @@ export async function contratar(
   const totalMensal = mensais.reduce((s, l) => s + l.valor, 0);
   const proxima = mensais.length > 0 ? dataIso(mesmoDiaNoMesSeguinte(hoje)) : undefined;
   let cliente = "";
-  const vez = await cobrarUmaVez({
-    codigo: p.codigo,
-    forma: p.forma,
-    ip,
-    referencia,
-    preparar: acharOuCriarCliente,
-    criar: (doAsaas) => {
-      cliente = doAsaas;
-      if (mensais.length > 0) {
-        return criarPrimeiraMensalidade({ cliente, slugs: mensais.map((l) => l.slug), total: totalMensal, billingType, vencimento, referencia, cartao });
-      }
-      const total = criacoes.reduce((s, l) => s + l.valor, 0);
-      return asaas.criarCobranca({
-        customer: cliente,
-        billingType,
-        dueDate: vencimento,
-        description: `${criacoes.map((l) => nomeNaCobranca[l.slug] ?? l.nome).join(" + ")} · Adsgator`,
-        externalReference: referencia,
-        ...(noCartao && p.parcelas > 1
-          ? { installmentCount: p.parcelas, totalValue: reaisDoAsaas(total) }
-          : { value: reaisDoAsaas(total) }),
-        ...cartao,
-      });
-    },
-  });
+  let vez: Awaited<ReturnType<typeof cobrarUmaVez>>;
+  try {
+    vez = await cobrarUmaVez({
+      codigo: p.codigo,
+      forma: p.forma,
+      ip,
+      referencia,
+      preparar: clienteDoLink ? () => atualizarCadastroDoLink(clienteDoLink, doPedido, mudou ?? []) : acharOuCriarCliente,
+      criar: (doAsaas) => {
+        cliente = doAsaas;
+        if (mensais.length > 0) {
+          return criarPrimeiraMensalidade({ cliente, slugs: mensais.map((l) => l.slug), total: totalMensal, billingType, vencimento, referencia, cartao });
+        }
+        const total = criacoes.reduce((s, l) => s + l.valor, 0);
+        return asaas.criarCobranca({
+          customer: cliente,
+          billingType,
+          dueDate: vencimento,
+          description: `${criacoes.map((l) => nomeNaCobranca[l.slug] ?? l.nome).join(" + ")} · Adsgator`,
+          externalReference: referencia,
+          ...(noCartao && p.parcelas > 1
+            ? { installmentCount: p.parcelas, totalValue: reaisDoAsaas(total) }
+            : { value: reaisDoAsaas(total) }),
+          ...cartao,
+        });
+      },
+    });
+  } catch (e) {
+    if (e instanceof CadastroRecusado)
+      return { status: 422, corpo: { ok: false, erro: "Não foi possível atualizar o seu cadastro, e nada foi cobrado. Fale com a gente no WhatsApp." } };
+    throw e;
+  }
   if (!vez.ok) return { status: vez.status, corpo: { ok: false, erro: vez.erro } };
   const { cobranca } = vez;
   cliente ||= cobranca.customer;
@@ -255,8 +290,9 @@ export async function contratar(
     asaas_cliente: cliente,
     asaas_cobranca: cobranca.id,
     pago: SITUACOES_PAGAS.includes(cobranca.status),
+    ...(link.de_volta ? { mudou } : {}),
     dados: {
-      empresa: p.semCnpj ? "" : d.empresa,
+      empresa: semCnpj ? "" : d.empresa,
       documento,
       nome: d.nome,
       whatsapp: d.whatsapp,
@@ -294,6 +330,30 @@ export async function contratar(
   }
   // O Pix que já existia mantém o vencimento dele.
   return respostaDaCobranca(cobranca, forma, pedido.totalHoje, p.parcelas, vez.jaExistia ? cobranca.dueDate : vencimento, proxima);
+}
+
+/** O Asaas recusou atualizar o cadastro do link de volta: nada é cobrado. */
+class CadastroRecusado extends Error {}
+
+/** O cadastro do link de volta com o que mudou, no mesmo id (decisão B1). Sem mudança, não
+ * chama o Asaas. Com a empresa trocada, o responsável novo vai nas observações. */
+async function atualizarCadastroDoLink(cliente: string, f: Fonte, mudou: Grupo[]) {
+  const campos = cadastroParaOAsaas(f, mudou);
+  if (Object.keys(campos).length === 0) return cliente;
+  try {
+    if (mudou.includes("empresa")) {
+      const atual = await asaas.clientePorId(cliente);
+      Object.assign(campos, { observations: observacoesComResponsavel(atual.observations ?? "", f.dados.nome) });
+    }
+    await asaas.atualizarCliente(cliente, campos);
+  } catch (e) {
+    if (e instanceof asaas.ErroDoAsaas && e.status < 500) {
+      console.error("checkout: o Asaas recusou atualizar o cadastro do link de volta", { cliente, grupos: mudou, erro: e.message });
+      throw new CadastroRecusado();
+    }
+    throw e;
+  }
+  return cliente;
 }
 
 /** O cartão no formato do Asaas, com quem é o titular e o IP de quem compra. */

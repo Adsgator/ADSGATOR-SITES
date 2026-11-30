@@ -12,8 +12,8 @@ import {
   nomeCompletoValido,
   validadeValida,
   whatsAppValido,
-} from "./campos";
-import type { Forma } from "./pedido";
+} from "./campos.ts";
+import type { Forma } from "./pedido.ts";
 
 export const dadosVazios = {
   whatsapp: "",
