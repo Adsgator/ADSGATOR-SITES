@@ -265,6 +265,49 @@ export function cadastroParaOAsaas(f: Fonte, grupos: Grupo[]) {
   return c;
 }
 
+/** Os campos que o checkout confere no cadastro achado pelo documento (plano da cobrança, Fase 2,
+ * decisão 5): o contato, o endereço e a empresa. O documento é o mesmo (foi por ele que achou), e
+ * as observações ficam como estão. */
+export type CampoDoCadastro = "email" | "mobilePhone" | "postalCode" | "address" | "addressNumber" | "complement" | "province" | "name" | "company";
+
+/** Cada campo como dá para comparar: o e-mail sem maiúsculas, o telefone e o CEP só com os
+ * dígitos (o telefone sem o 55), o vazio e o null iguais. */
+function comparavel(campo: CampoDoCadastro, v: unknown) {
+  if (campo === "email") return txt(v).toLowerCase();
+  if (campo === "mobilePhone") return telefoneNacional(v);
+  if (campo === "postalCode") return soDigitos(txt(v));
+  return txt(v);
+}
+
+/**
+ * O que a pessoa digitou e o cadastro achado não tem, campo a campo: `campos` vai no
+ * PUT /v3/customers/{id} (só o que mudou) e `antes` guarda o valor do Asaas, para o aviso ao
+ * Lucas. A empresa é o nome do cadastro (no CNPJ, também o `company`); no CPF, o nome é o da
+ * pessoa, como no cadastro novo. O complemento vazio apaga o de antes (o Asaas apaga com "").
+ */
+export function mudancasNoCadastro(atual: CadastroDoAsaas, f: Fonte) {
+  const d = f.dados;
+  const desejado: Partial<Record<CampoDoCadastro, string>> = {
+    email: d.email,
+    mobilePhone: soDigitos(d.whatsapp),
+    postalCode: soDigitos(d.cep),
+    address: d.endereco,
+    addressNumber: d.numero,
+    complement: d.complemento,
+    province: d.bairro,
+    name: f.semCnpj ? d.nome : d.empresa,
+    ...(f.semCnpj ? {} : { company: d.empresa }),
+  };
+  const campos: Partial<Record<CampoDoCadastro, string>> = {};
+  const antes: Partial<Record<CampoDoCadastro, string>> = {};
+  for (const [campo, valor] of Object.entries(desejado) as [CampoDoCadastro, string][]) {
+    if (comparavel(campo, atual[campo]) === comparavel(campo, valor)) continue;
+    campos[campo] = valor;
+    antes[campo] = txt(atual[campo]);
+  }
+  return { campos, antes };
+}
+
 /** As observações com o responsável novo, sem perder o resto do que está escrito lá. */
 export function observacoesComResponsavel(obs: string, nome: string) {
   const linha = `Responsável: ${nome}`;

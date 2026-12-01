@@ -143,5 +143,26 @@ export const avisarAssinaturaQueFalhou = (falha: {
   motivo: string;
 }) => avisar("/api/checkout/assinatura", falha);
 
-export const avisarMensalidade = (aviso: { codigo: string; asaas_cobranca: string; pago: boolean; assinatura_prevista: AssinaturaPrevista }) =>
+/**
+ * Algo no cadastro do Asaas que o Lucas precisa saber, mandado na hora, antes da cobrança (plano da
+ * cobrança, Fase 2): se a cobrança falhar depois, o aviso não se perde. O painel avisa no sino e,
+ * no cadastro atualizado, anota na linha do tempo o antes e o depois.
+ * - "padrao": as notificações não ficaram no padrão (a cobrança segue).
+ * - "atualizado": o documento já tinha cadastro com pagamento recebido, não é o do cliente do link,
+ *   e o checkout trocou o contato, o endereço ou a empresa.
+ */
+export type AvisoDoCadastro = {
+  codigo: string;
+  asaas_cliente: string;
+  forma: "pix" | "cartao";
+  /** Quem está contratando (o nome do responsável), para o aviso quando o link não tem cliente. */
+  nome: string;
+} & (
+  | { tipo: "padrao"; motivo: string }
+  | { tipo: "atualizado"; antes: Record<string, string>; depois: Record<string, string> }
+);
+
+export const avisarCadastro = (aviso: AvisoDoCadastro) => avisar("/api/checkout/cadastro", aviso);
+
+export const avisarMensalidade =(aviso: { codigo: string; asaas_cobranca: string; pago: boolean; assinatura_prevista: AssinaturaPrevista }) =>
   avisar("/api/checkout/mensalidade", aviso);

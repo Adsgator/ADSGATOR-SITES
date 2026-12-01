@@ -14,6 +14,7 @@
 // - as cobranças podem ser buscadas pela referência (externalReference), e as que a
 //   assinatura gera vêm com o campo subscription.
 
+import type { ItemDoLote, Notificacao } from "./notificacoes";
 import type { CadastroDoAsaas } from "./volta";
 
 const TEMPO_LIMITE_MS = 65_000;
@@ -33,7 +34,7 @@ export function noSandbox() {
   return (process.env.ASAAS_API_URL ?? "").includes("sandbox");
 }
 
-async function chamar<T>(metodo: "GET" | "POST" | "PUT" | "DELETE", caminho: string, corpo?: unknown): Promise<T> {
+async function chamar<T>(metodo: "GET" | "POST" | "PUT" | "DELETE", caminho: string, corpo?: unknown, tempoLimite = TEMPO_LIMITE_MS): Promise<T> {
   const url = process.env.ASAAS_API_URL;
   const chave = process.env.ASAAS_API_KEY;
   if (!url || !chave) throw new Error("ASAAS_API_URL ou ASAAS_API_KEY não configurada");
@@ -42,7 +43,7 @@ async function chamar<T>(metodo: "GET" | "POST" | "PUT" | "DELETE", caminho: str
     method: metodo,
     headers: { access_token: chave, "content-type": "application/json", "user-agent": "adsgator-checkout" },
     body: corpo === undefined ? undefined : JSON.stringify(corpo),
-    signal: AbortSignal.timeout(TEMPO_LIMITE_MS),
+    signal: AbortSignal.timeout(tempoLimite),
     cache: "no-store",
   });
   const j = (await r.json().catch(() => ({}))) as { errors?: { code?: string; description?: string }[] };
@@ -187,4 +188,29 @@ export async function cobrancasDaAssinatura(assinatura: string) {
 
 export async function situacaoDaCobranca(cobranca: string) {
   return (await chamar<{ status: string }>("GET", `/payments/${cobranca}`)).status;
+}
+
+// As notificações do cliente (plano da cobrança, Fase 2). Conferido na documentação e no sandbox em
+// 2026-11-30: o Asaas cria as 8 no cadastro, não deixa criar nem apagar, só alterar; o lote muda só
+// as listadas e é tudo ou nada (recusa as 8 se faltar o contato de um canal ligado).
+
+/** Para o padrão das notificações, que não pode segurar a cobrança por mais que isto. */
+const TEMPO_DOS_AVISOS_MS = 15_000;
+
+export async function notificacoesDoCliente(cliente: string) {
+  const r = await chamar<{ data: Notificacao[] }>("GET", `/customers/${cliente}/notifications`, undefined, TEMPO_DOS_AVISOS_MS);
+  return r.data;
+}
+
+export async function atualizarNotificacoes(cliente: string, notificacoes: ItemDoLote[]) {
+  await chamar("PUT", "/notifications/batch", { customer: cliente, notifications: notificacoes }, TEMPO_DOS_AVISOS_MS);
+}
+
+/** true se o cliente tem alguma cobrança paga (recebida, confirmada ou em dinheiro). */
+export async function temPagamentoRecebido(cliente: string) {
+  const situacoes = ["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH"];
+  const r = await Promise.all(
+    situacoes.map((s) => chamar<{ data: unknown[] }>("GET", `/payments?customer=${cliente}&status=${s}&limit=1`)),
+  );
+  return r.some((x) => x.data.length > 0);
 }

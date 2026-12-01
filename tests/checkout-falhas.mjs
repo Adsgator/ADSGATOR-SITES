@@ -1,7 +1,7 @@
 // Quando algo falha no meio do pagamento (plano geral, Parte 4, proteção do checkout), com um
 // Asaas e um painel falsos, na memória deste teste: cartão recusado, resposta que se perde
 // depois de cobrar, painel fora do ar, assinatura que não nasce, Pix repetido e trocado pelo
-// cartão. O sandbox não serve para isto: em 2026-11-23 ele aprovou os cartões de recusa da
+// cartão, o cadastro antes da 1ª cobrança (plano da cobrança, Fase 2). O sandbox não serve para isto: em 2026-11-23 ele aprovou os cartões de recusa da
 // documentação. Sobe o próprio site (next dev, porta 3006) apontado para os falsos e fecha no
 // fim; pare o next dev da porta 3005 antes (um por pasta). Nada sai para fora.
 // As regras de verdade da vez e dos limites são do banco do painel
@@ -21,7 +21,7 @@ function check(nome, ok, detalhe = "") {
 
 // Os falsos -------------------------------------------------------------------------------
 
-let links, tentativas, contratacoes, mensalidades, falhasDeAssinatura, clientes, pagamentos, assinaturas, modo, proximo;
+let links, tentativas, contratacoes, mensalidades, falhasDeAssinatura, clientes, pagamentos, assinaturas, modo, proximo, notificacoes, avisosDoCadastro, ordem;
 function zerar() {
   links = new Map();
   tentativas = [];
@@ -33,6 +33,9 @@ function zerar() {
   assinaturas = [];
   modo = {};
   proximo = 1;
+  notificacoes = new Map();
+  avisosDoCadastro = [];
+  ordem = [];
 }
 zerar();
 const recusas = (codigo) => tentativas.filter((t) => t.codigo === codigo && t.resultado === "recusada").length;
@@ -67,6 +70,10 @@ function painel(metodo, caminho, corpo) {
     mensalidades.push(corpo);
     return [200, { ok: true }];
   }
+  if (caminho === "/api/checkout/cadastro") {
+    avisosDoCadastro.push(corpo);
+    return [200, { ok: true }];
+  }
   if (caminho === "/api/checkout/assinatura") {
     falhasDeAssinatura.push(corpo);
     return [200, { ok: true }];
@@ -74,11 +81,57 @@ function painel(metodo, caminho, corpo) {
   return [404, {}];
 }
 
+// As 8 notificações como o Asaas cria num cadastro com e-mail e celular (sandbox, Fase 0, teste 2.1).
+function comoOAsaasCria(cliente) {
+  const linhas = [["PAYMENT_CREATED", 0], ["PAYMENT_DUEDATE_WARNING", 10], ["PAYMENT_DUEDATE_WARNING", 0], ["SEND_LINHA_DIGITAVEL", 0],
+    ["PAYMENT_OVERDUE", 0], ["PAYMENT_OVERDUE", 7], ["PAYMENT_RECEIVED", 0], ["PAYMENT_UPDATED", 0]];
+  return linhas.map(([event, scheduleOffset]) => ({
+    id: `not_${proximo++}`, customer: cliente, event, scheduleOffset, enabled: true,
+    emailEnabledForCustomer: true, smsEnabledForCustomer: true, phoneCallEnabledForCustomer: false,
+    ...(event === "SEND_LINHA_DIGITAVEL" ? {} : { whatsappEnabledForCustomer: false }),
+    emailEnabledForProvider: (event === "PAYMENT_OVERDUE" && scheduleOffset === 0) || event === "PAYMENT_RECEIVED", smsEnabledForProvider: false,
+  }));
+}
+// Um cliente que já existe, com as notificações como o Asaas cria e, se `pago`, uma cobrança recebida.
+function clienteQueExiste(extra = {}, pago = false) {
+  const c = { id: "cus_9", name: "[TESTE] Pessoa de Teste", cpfCnpj: "52998224725", email: "teste@exemplo.com.br", postalCode: "01001000", address: "Praça da Sé",
+    addressNumber: "100", province: "Sé", complement: null, mobilePhone: "19999990000", ...extra };
+  clientes.push(c);
+  notificacoes.set(c.id, comoOAsaasCria(c.id));
+  if (pago) pagamentos.push({ id: "pay_antigo", antigo: true, customer: c.id, billingType: "PIX", status: "RECEIVED", value: 1, externalReference: "antiga", dueDate: "2026-01-01" });
+  return c;
+}
+const criadaDoCliente = (cliente) => {
+  const n = notificacoes.get(cliente)?.find((x) => x.event === "PAYMENT_CREATED");
+  return n ? [n.emailEnabledForCustomer, n.smsEnabledForCustomer, n.whatsappEnabledForCustomer].map((v) => (v ? "x" : "-")).join("") : "?";
+};
+const offsets = (cliente) => (notificacoes.get(cliente) ?? []).map((n) => n.scheduleOffset).join(",");
+
 function asaas(metodo, caminho, q, corpo) {
+  ordem.push(`${metodo} ${caminho}`);
+  const nots = /^\/customers\/(.+)\/notifications$/.exec(caminho);
+  if (nots) {
+    if (modo.notificacoes === "cair") return "cair";
+    return [200, { data: notificacoes.get(nots[1]) ?? [] }];
+  }
+  if (caminho === "/notifications/batch") {
+    if (modo.lote === "recusa") return [400, { errors: [{ code: "invalid_action", description: "Cliente não possui email para contato" }] }];
+    const lista = notificacoes.get(corpo.customer);
+    for (const item of corpo.notifications) Object.assign(lista.find((n) => n.id === item.id), item);
+    return [200, { data: lista }];
+  }
+  if (/^\/customers\/[^/]+$/.test(caminho) && metodo === "PUT") {
+    if (modo.cadastro === "recusa") return [400, { errors: [{ code: "invalid_object", description: "dado inválido" }] }];
+    Object.assign(clientes.find((c) => c.id === caminho.split("/")[2]), corpo);
+    return [200, {}];
+  }
+  if (caminho === "/payments" && metodo === "GET" && q.get("customer"))
+    return [200, { data: pagamentos.filter((p) => p.customer === q.get("customer") && p.status === q.get("status") && !p.deleted).slice(0, 1) }];
   if (caminho === "/customers" && metodo === "GET") return [200, { data: clientes.filter((c) => c.cpfCnpj === q.get("cpfCnpj")) }];
   if (caminho === "/customers") {
     const c = { id: `cus_${proximo++}`, ...corpo };
     clientes.push(c);
+    notificacoes.set(c.id, comoOAsaasCria(c.id));
     return [200, c];
   }
   if (/^\/customers\//.test(caminho)) return [200, clientes.find((c) => c.id === caminho.split("/")[2]) ?? {}];
@@ -169,7 +222,7 @@ const pagarMensalidade = (codigo, forma, cartao = bom) => post("/mensalidade/pag
 const link = (codigo, servicos, tipo = "contratacao", asaas_id = null, gestao = {}) =>
   links.set(codigo, { tipo, servicos, dia_gerado: new Date().toISOString().slice(0, 10), valido: true, pago: false, cliente: { nome: "x", empresa: "", asaas_id }, ...gestao });
 // As cobranças de verdade (sem a que a assinatura gera para o mês seguinte).
-const cobrancas = () => pagamentos.filter((p) => !p.deleted && !p.subscription);
+const cobrancas = () => pagamentos.filter((p) => !p.deleted && !p.subscription && !p.antigo);
 // Os 5 campos exatos que o banco do painel confere (private.assinatura_prevista_valida).
 const formatoDaPrevista = (p) =>
   !!p && Object.keys(p).sort().join() === "descricao,forma,proximo,referencia,valor" && typeof p.valor === "number" && Math.round(p.valor * 100) === p.valor * 100 &&
@@ -296,6 +349,77 @@ try {
   link("PAG222", ["landing-page"]);
   await contratar("PAG222", "pix");
   check("criação (página): sem prevista", contratacoes.length === 1 && !("assinatura_prevista" in contratacoes[0]));
+
+  // O cadastro antes da 1ª cobrança (plano da cobrança, Fase 2).
+  for (const forma of ["pix", "cartao"]) {
+    zerar();
+    link("PAD222", ["google-ads"]);
+    const r = await contratar("PAD222", forma);
+    const cliente = clientes[0]?.id;
+    const lote = ordem.indexOf("PUT /notifications/batch");
+    check(`${forma}: o cadastro novo vai ao padrão antes da 1ª cobrança`, r.j.ok === true && lote > 0 && lote < ordem.indexOf("POST /payments") && offsets(cliente) === "0,15,0,0,0,1,0,0", `${ordem.join(" | ")}; ${offsets(cliente)}`);
+    check(`${forma}: a cobrança criada ao cliente ${forma === "pix" ? "por e-mail, SMS e WhatsApp" : "desligada"}`, criadaDoCliente(cliente) === (forma === "pix" ? "xxx" : "---"), criadaDoCliente(cliente));
+    check(`${forma}: sem aviso ao painel`, avisosDoCadastro.length === 0, JSON.stringify(avisosDoCadastro));
+  }
+  for (const [nome, falha] of [["recusado", { lote: "recusa" }], ["sem resposta", { notificacoes: "cair" }]]) {
+    zerar();
+    link("PDR222", ["google-ads"]);
+    modo = falha;
+    const r = await contratar("PDR222", "pix");
+    check(`padrão ${nome}: a cobrança segue`, r.j.ok === true && cobrancas().length === 1 && contratacoes.length === 1, JSON.stringify(r.j));
+    const a = avisosDoCadastro[0];
+    check(`padrão ${nome}: o painel é avisado, com o motivo`, avisosDoCadastro.length === 1 && a.tipo === "padrao" && a.codigo === "PDR222" && a.forma === "pix" && a.asaas_cliente === clientes[0].id &&
+      (nome === "recusado" ? /não possui email/.test(a.motivo) : /não respondeu/.test(a.motivo)), JSON.stringify(avisosDoCadastro));
+  }
+
+  zerar();
+  clienteQueExiste({ email: "antigo@exemplo.com.br", mobilePhone: "11988887777" });
+  link("DOC222", ["google-ads"]);
+  await contratar("DOC222", "pix");
+  check("documento achado sem pagamento: usa o mesmo cadastro, com o contato novo", clientes.length === 1 && cobrancas()[0]?.customer === "cus_9" &&
+    clientes[0].email === "teste@exemplo.com.br" && clientes[0].mobilePhone === "19999990000", JSON.stringify(clientes[0]));
+  check("e só o contato vai no PUT", ordem.filter((x) => x === "PUT /customers/cus_9").length === 1);
+  check("sem pagamento: vai ao padrão do Pix, sem aviso", criadaDoCliente("cus_9") === "xxx" && offsets("cus_9") === "0,15,0,0,0,1,0,0" && avisosDoCadastro.length === 0, `${criadaDoCliente("cus_9")}; ${JSON.stringify(avisosDoCadastro)}`);
+
+  zerar();
+  clienteQueExiste();
+  link("IGU222", ["google-ads"]);
+  await contratar("IGU222", "pix");
+  check("documento achado igual: não chama o PUT do cadastro", !ordem.includes("PUT /customers/cus_9") && cobrancas()[0]?.customer === "cus_9");
+
+  zerar();
+  clienteQueExiste({ email: "antigo@exemplo.com.br", complement: "Sala 2" }, true);
+  link("HIS222", ["google-ads"]);
+  const his = await contratar("HIS222", "pix");
+  const aviso = avisosDoCadastro[0];
+  check("documento com pagamento de outro cliente: atualiza e cobra", his.j.ok === true && clientes[0].email === "teste@exemplo.com.br" && clientes[0].complement === "" && cobrancas()[0]?.customer === "cus_9");
+  check("e avisa o painel com o antes e o depois", avisosDoCadastro.length === 1 && aviso.tipo === "atualizado" && aviso.codigo === "HIS222" && aviso.asaas_cliente === "cus_9" &&
+    JSON.stringify(aviso.antes) === JSON.stringify({ email: "antigo@exemplo.com.br", complement: "Sala 2" }) &&
+    JSON.stringify(aviso.depois) === JSON.stringify({ email: "teste@exemplo.com.br", complement: "" }), JSON.stringify(avisosDoCadastro));
+  check("o aviso vai antes da cobrança", ordem.indexOf("PUT /customers/cus_9") < ordem.indexOf("POST /payments"));
+  check("com pagamento: as notificações ficam como estão", !ordem.includes("PUT /notifications/batch") && offsets("cus_9") === "0,10,0,0,0,7,0,0");
+
+  zerar();
+  clienteQueExiste({ email: "antigo@exemplo.com.br" }, true);
+  link("MEU222", ["google-ads"], "contratacao", "cus_9");
+  await contratar("MEU222", "pix");
+  check("com pagamento, mas é o cadastro do cliente do link: atualiza sem aviso", clientes[0].email === "teste@exemplo.com.br" && avisosDoCadastro.length === 0, JSON.stringify(avisosDoCadastro));
+
+  zerar();
+  clienteQueExiste({ email: "antigo@exemplo.com.br" }, true);
+  link("REC222", ["google-ads"]);
+  modo.cadastro = "recusa";
+  const recusado = await contratar("REC222", "pix");
+  check("atualização recusada: nada é cobrado, e a pessoa sabe", recusado.status === 422 && /nada foi cobrado/.test(recusado.j.erro) && cobrancas().length === 0 && contratacoes.length === 0, JSON.stringify(recusado.j));
+  check("e sem aviso de cadastro atualizado", avisosDoCadastro.length === 0);
+
+  zerar();
+  link("TRO222", ["google-ads"]);
+  await contratar("TRO222", "cartao", ruim);
+  const doCartao = criadaDoCliente(clientes[0]?.id);
+  await contratar("TRO222", "pix");
+  check("cartão recusado e depois o Pix: o mesmo cadastro passa ao padrão do Pix", doCartao === "---" && clientes.length === 1 && criadaDoCliente(clientes[0].id) === "xxx" && cobrancas().length === 1,
+    `${doCartao} -> ${criadaDoCliente(clientes[0]?.id)}`);
 
   // A mensalidade pelo link.
   zerar();

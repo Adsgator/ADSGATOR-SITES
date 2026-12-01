@@ -20,10 +20,14 @@
 // os que mudaram passam pelas checagens de hoje. O cliente do Asaas é o do link, atualizado
 // antes de cobrar com o que mudou, também o documento (decisão B1). Se o Asaas recusar, nada
 // é cobrado.
+//
+// Fora do link de volta, o cadastro do Asaas sai de cadastro.ts: o do mesmo documento, atualizado
+// com o que a pessoa digitou, ou um novo, com as notificações no padrão (plano da cobrança, Fase 2).
 
 import { VERSAO_DOS_TERMOS } from "@/config/checkout";
 
 import * as asaas from "./asaas";
+import { CadastroRecusado, prepararCadastro } from "./cadastro";
 import { soDigitos } from "./campos";
 import { servicosDoLink } from "./catalogo";
 import { gestaoDoLink } from "./gestao";
@@ -180,20 +184,28 @@ export async function contratar(
     .filter(Boolean)
     .join(" · ");
 
-  const acharOuCriarCliente = async () =>
-    (await asaas.clientePorDocumento(documento)) ??
-    asaas.criarCliente({
-      name: semCnpj ? d.nome : d.empresa,
-      company: semCnpj ? undefined : d.empresa,
-      cpfCnpj: documento,
-      email: d.email,
-      mobilePhone: telefone,
-      postalCode: cep,
-      address: d.endereco,
-      addressNumber: d.numero,
-      complement: d.complemento || undefined,
-      province: d.bairro,
-      observations: observacoes,
+  // O cadastro do mesmo documento, atualizado, ou um novo; os dois com as notificações no padrão
+  // (cadastro.ts).
+  const acharOuCriarCliente = () =>
+    prepararCadastro({
+      codigo: p.codigo,
+      forma: p.forma,
+      documento,
+      fonte: doPedido,
+      asaasDoLink: link.cliente.asaas_id,
+      novo: {
+        name: semCnpj ? d.nome : d.empresa,
+        company: semCnpj ? undefined : d.empresa,
+        cpfCnpj: documento,
+        email: d.email,
+        mobilePhone: telefone,
+        postalCode: cep,
+        address: d.endereco,
+        addressNumber: d.numero,
+        complement: d.complemento || undefined,
+        province: d.bairro,
+        observations: observacoes,
+      },
     });
 
   const noCartao = p.forma === "cartao";
@@ -328,9 +340,6 @@ export async function contratar(
   // O Pix que já existia mantém o vencimento dele.
   return respostaDaCobranca(cobranca, forma, pedido.totalHoje, p.parcelas, vez.jaExistia ? cobranca.dueDate : vencimento, proxima);
 }
-
-/** O Asaas recusou atualizar o cadastro do link de volta: nada é cobrado. */
-class CadastroRecusado extends Error {}
 
 /** O cadastro do link de volta com o que mudou, no mesmo id (decisão B1). Sem mudança, não
  * chama o Asaas. Com a empresa trocada, o responsável novo vai nas observações. */
