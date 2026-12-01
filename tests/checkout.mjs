@@ -52,7 +52,9 @@ const limpo = (s) => s.replace(/\s/g, " ");
 const browser = await chromium.launch({ channel: "chrome" });
 try {
   // Um contato no painel, com o Comercial andando; cada abertura usa um link novo.
-  const clienteDoPainel = await criarCliente("Contratação");
+  // Muda a cada tela (mais abaixo): as contratações deixam o cliente ativo e com Google Ads, e
+  // aí o painel marca o combo por já ter o Google Ads (plano da cobrança, Fase 3; tests/checkout-combo.mjs).
+  let clienteDoPainel = await criarCliente("Contratação");
   const codigo = (servicos, opcoes) => criarLink(clienteDoPainel, "contratacao", servicos, opcoes);
   const abrir = async (servicos) => `${CHECKOUT}/${await codigo(servicos)}`;
 
@@ -175,6 +177,8 @@ try {
       { nome: "celular", width: 390, height: 844 },
     ]) {
       const rotulo = `${tela.nome}, animações ${reducedMotion === "reduce" ? "reduzidas" : "normais"}`;
+      // Um contato novo, em negociação, como quem recebe a proposta: os preços desta tela são os sem o combo por já ter.
+      clienteDoPainel = await criarCliente(`Contratação ${rotulo}`);
       const ctx = await browser.newContext({ viewport: { width: tela.width, height: tela.height }, reducedMotion });
       const p = await ctx.newPage();
       const erros = [];

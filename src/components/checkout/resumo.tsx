@@ -42,12 +42,15 @@ function LinhaDoResumo({
   slug,
   nome,
   nota,
+  desconto,
   detalhe,
   preco,
 }: {
   slug: string;
   nome: string;
   nota?: string;
+  /** Por que o preço baixou (o combo por já ter o Google Ads), embaixo da nota. */
+  desconto?: string;
   detalhe?: string;
   preco: React.ReactNode;
 }) {
@@ -58,6 +61,11 @@ function LinhaDoResumo({
         <div className="min-w-0">
           <p className="font-medium">{nome}</p>
           {nota && <p className="mt-0.5 text-sm text-muted-foreground">{nota}</p>}
+          {desconto && (
+            <p className="mt-0.5 text-sm text-muted-foreground" data-desconto>
+              {desconto}
+            </p>
+          )}
         </div>
         <div className="shrink-0 text-right">{preco}</div>
       </div>
@@ -125,6 +133,9 @@ export function ResumoDoPedido({
             slug={l.slug}
             nome={l.nome}
             nota={l.nota}
+            // Texto aprovado no desenho da Fase 3 (Lucas, 2026-12-01, 2 A).
+            // "com a gente" sem quebra, para não sobrar "a gente." sozinho na linha.
+            desconto={pedido.porTerAds && l.valorCheio ? "Desconto por ter o Google Ads com a gente." : undefined}
             detalhe={l.mensal && mensalDeHoje ? inicioDaMensalidade(mensalDeHoje, pedido, forma) : undefined}
             preco={
               l.mensal ? (
@@ -138,8 +149,9 @@ export function ResumoDoPedido({
       </ul>
 
       {pedido.economiaNoCombo > 0 && (
-        <p className="mt-3 text-sm font-medium">
-          Com o Google Ads junto, você economiza {reais(pedido.economiaNoCombo)} na criação.
+        <p className="mt-3 text-sm font-medium" data-economia-combo>
+          {pedido.porTerAds ? "Por ter o Google Ads com a gente" : "Com o Google Ads junto"}, você economiza{" "}
+          {reais(pedido.economiaNoCombo)} na criação.
         </p>
       )}
 

@@ -17,7 +17,8 @@ export function pontosDosTermos(pedido: Pedido, forma: Forma) {
     pontos.push(
       "A página é sua depois de entregue, com o domínio no seu nome e o primeiro ano pago. Você aprova o roteiro, e há até 2 rodadas de ajustes.",
     );
-  if (pedido.combo)
+  // Só com o Google Ads no pedido: quem já tem o Google Ads (combo por já ter) não tem essa mensalidade.
+  if (pedido.combo && temAds)
     pontos.push(
       "A mensalidade do Google Ads começa quando você aprovar a página: você recebe o link para pagar, com vencimento em 3 dias, e as próximas ficam nesse mesmo dia do mês.",
     );

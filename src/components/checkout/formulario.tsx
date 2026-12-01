@@ -29,12 +29,15 @@ export function FormularioDoCheckout({
   codigo,
   escolhidos,
   gestao,
+  jaTemAds = false,
   deVolta,
 }: {
   codigo: string;
   escolhidos: string[];
   /** A gestão do Google Ads que veio no link (só mostra: o servidor lê do link de novo). */
   gestao: Gestao | null;
+  /** O combo por já ter o Google Ads, marcado pelo painel no link (só mostra: o servidor relê). */
+  jaTemAds?: boolean;
   /** Só no link de volta: os dados guardados, escondidos (o servidor relê os completos). */
   deVolta?: Vistos;
 }) {
@@ -62,9 +65,9 @@ export function FormularioDoCheckout({
   const validar = (d: Dados, c: Cartao, sem: boolean, f: Forma, m = mudou) =>
     deVolta ? errosDosAbertos(validarDados(d, c, sem, f), abertosCom(m)) : validarDados(d, c, sem, f);
 
-  const pedido = useMemo(() => montarPedido(escolhidos, forma, gestao), [escolhidos, forma, gestao]);
-  const noCartao = useMemo(() => montarPedido(escolhidos, "cartao", gestao), [escolhidos, gestao]);
-  const noPix = useMemo(() => montarPedido(escolhidos, "pix", gestao), [escolhidos, gestao]);
+  const pedido = useMemo(() => montarPedido(escolhidos, forma, gestao, jaTemAds), [escolhidos, forma, gestao, jaTemAds]);
+  const noCartao = useMemo(() => montarPedido(escolhidos, "cartao", gestao, jaTemAds), [escolhidos, gestao, jaTemAds]);
+  const noPix = useMemo(() => montarPedido(escolhidos, "pix", gestao, jaTemAds), [escolhidos, gestao, jaTemAds]);
   const economiaNoPix = noCartao.totalHoje - noPix.totalHoje;
   const parcelas = Math.min(parcelasEscolhidas, pedido.maxParcelas);
 

@@ -15,6 +15,9 @@ export type LinkDoPainel = {
    * sempre por gestaoDoLink (gestao.ts), que confere. */
   gestao_centavos?: number | null;
   limite_verba_centavos?: number | null;
+  /** O combo para quem já tem o Google Ads ativo (plano da cobrança do painel, Fase 3): o banco do
+   * painel decide ao gerar o link. Num link antigo, falta (sem o combo). */
+  combo_por_ter_ads?: boolean;
   /** Dia em que o link foi gerado (aaaa-mm-dd): na mensalidade, o dia das próximas. */
   dia_gerado: string;
   valido: boolean;

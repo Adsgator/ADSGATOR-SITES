@@ -6,6 +6,11 @@
 // - Combo: Google Ads com a criação (página ou site) tem o preço menor na
 //   criação. Hoje se paga só a criação; a mensalidade do Google Ads começa
 //   quando o cliente aprova a página, por um link que o Lucas manda.
+// - Combo por já ter o Google Ads (plano da cobrança do painel, Fase 3; Base, "Descontos",
+//   2026-11-30): o link de quem tem o Google Ads ativo vem marcado pelo painel
+//   (combo_por_ter_ads, decidido pelo banco). A criação sai pelo preço do combo, sem a
+//   mensalidade "na aprovação" (o Google Ads já está pago), e a manutenção fica incluída
+//   (decisão 1 A do desenho, 2026-12-01).
 // - Só o Google Ads (ou só a manutenção): a primeira mensalidade vence em 3
 //   dias, e as seguintes no dia da contratação (Termos, seção 7).
 // - Manutenção: incluída para quem tem o Google Ads (página da Adsgator);
@@ -45,6 +50,8 @@ export type Pedido = {
   /** A gestão do Google Ads que veio no link; null sem o Google Ads. */
   gestao: Gestao | null;
   combo: boolean;
+  /** O combo vem do Google Ads que o cliente já tem (o link marcado pelo painel), não do pedido. */
+  porTerAds: boolean;
   hoje: LinhaDeHoje[];
   totalHoje: number;
   economiaNoCombo: number;
@@ -79,14 +86,18 @@ export function somarDias(data: Data, dias: number): Data {
 
 /**
  * O pedido do link. `gestao` é a do link (gestaoDoLink, já conferida): o Google Ads cobra
- * esse valor, no Pix e no cartão; os outros serviços, o do catálogo.
+ * esse valor, no Pix e no cartão; os outros serviços, o do catálogo. `jaTemAds` é o
+ * combo_por_ter_ads do link (o painel decide; nunca vem do navegador): só vale com criação e
+ * sem o Google Ads no pedido.
  */
-export function montarPedido(slugs: string[], forma: Forma, gestao: Gestao | null, agora = new Date()): Pedido {
+export function montarPedido(slugs: string[], forma: Forma, gestao: Gestao | null, jaTemAds = false, agora = new Date()): Pedido {
   const servicos = catalogo.filter((s) => slugs.includes(s.slug));
   const temAds = servicos.some((s) => s.slug === "google-ads");
   if (temAds !== (gestao !== null)) throw new Error("o Google Ads e a gestão do link vêm juntos");
   const criacoes = servicos.filter((s) => s.tipo === "unico");
-  const combo = temAds && criacoes.some((s) => s.precoNoCombo);
+  const comCombo = criacoes.some((s) => s.precoNoCombo);
+  const porTerAds = jaTemAds && !temAds && comCombo;
+  const combo = (temAds || porTerAds) && comCombo;
 
   const hoje: LinhaDeHoje[] = criacoes.map((s) => {
     const noCombo = combo && s.precoNoCombo ? s.precoNoCombo[forma] : undefined;
@@ -104,7 +115,7 @@ export function montarPedido(slugs: string[], forma: Forma, gestao: Gestao | nul
     .filter((s) => s.tipo === "mensal")
     .map((s) => {
       let inicio: InicioDaMensalidade;
-      if (s.slug === "manutencao" && temAds) inicio = "incluida";
+      if (s.slug === "manutencao" && (temAds || porTerAds)) inicio = "incluida";
       else if (criacoes.length > 0) inicio = s.slug === "google-ads" ? "aprovacao" : "entrega";
       else inicio = "hoje";
       const ads = s.slug === "google-ads" && gestao;
@@ -126,6 +137,7 @@ export function montarPedido(slugs: string[], forma: Forma, gestao: Gestao | nul
     servicos,
     gestao,
     combo,
+    porTerAds,
     hoje,
     totalHoje,
     economiaNoCombo,

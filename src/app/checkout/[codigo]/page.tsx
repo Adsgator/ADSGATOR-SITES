@@ -131,9 +131,11 @@ export default async function PaginaDoLink({ params }: PageProps<"/checkout/[cod
       // Quem já foi cliente: os dados guardados, lidos aqui e escondidos antes de ir à tela.
       if (!link.cliente.asaas_id) return <Aviso tipo="invalido" />;
       const vistos = esconder(await dadosGuardados(link, codigo, { tolerante: true }));
-      return <FormularioDoCheckout codigo={codigo} escolhidos={escolhidos} gestao={gestao} deVolta={vistos} />;
+      return (
+        <FormularioDoCheckout codigo={codigo} escolhidos={escolhidos} gestao={gestao} jaTemAds={link.combo_por_ter_ads === true} deVolta={vistos} />
+      );
     }
-    return <FormularioDoCheckout codigo={codigo} escolhidos={escolhidos} gestao={gestao} />;
+    return <FormularioDoCheckout codigo={codigo} escolhidos={escolhidos} gestao={gestao} jaTemAds={link.combo_por_ter_ads === true} />;
   }
 
   // Mensalidade: confere também no Asaas se já foi ativada.

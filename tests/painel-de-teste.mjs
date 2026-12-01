@@ -15,13 +15,14 @@ async function banco() {
   return conexao;
 }
 
-/** Um contato em negociação com o Comercial andando (como quem recebeu a proposta). */
-export async function criarCliente(nome, { asaasId = null, email = "teste-checkout@exemplo.com" } = {}) {
+/** Um contato em negociação com o Comercial andando (como quem recebeu a proposta). Com
+ * `situacao: "ativo"` e `servicos: ["google_ads"]`, quem já tem o Google Ads (o combo por já ter). */
+export async function criarCliente(nome, { asaasId = null, email = "teste-checkout@exemplo.com", situacao = "negociacao", servicos = [] } = {}) {
   const c = await banco();
   const { rows } = await c.query(
-    `insert into public.clientes (nome, empresa, email, situacao, asaas_id)
-     values ($1, $1, $2, 'negociacao', $3) returning id`,
-    [`${PREFIXO} ${nome}`, email, asaasId],
+    `insert into public.clientes (nome, empresa, email, situacao, asaas_id, servicos)
+     values ($1, $1, $2, $4, $3, $5) returning id`,
+    [`${PREFIXO} ${nome}`, email, asaasId, situacao, servicos],
   );
   await c.query("select public.iniciar_processo($1, 'comercial', 'lucas')", [rows[0].id]);
   return rows[0].id;

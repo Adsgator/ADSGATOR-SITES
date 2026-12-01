@@ -172,7 +172,8 @@ export async function contratar(
   if (Object.keys(campos).length > 0)
     return { status: 400, corpo: { ok: false, erro: "Confira os dados destacados.", campos } };
 
-  const pedido = montarPedido(slugs, p.forma, gestao);
+  // O combo por já ter o Google Ads também vem do link (o banco do painel decide), nunca da tela.
+  const pedido = montarPedido(slugs, p.forma, gestao, link.combo_por_ter_ads === true);
   if (p.parcelas < 1 || p.parcelas > pedido.maxParcelas)
     return { status: 400, corpo: { ok: false, erro: "Confira o número de parcelas." } };
 
