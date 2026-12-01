@@ -5,12 +5,16 @@ página não dizia por que o app pede acesso à conta Google (ajuda do Google Cl
 "App Homepage": descrever o app, explicar para que pede os dados do Google, sem
 login, com o link da política de privacidade igual ao da tela de consentimento).
 Ao mudar o que o painel lê do Google, mudar também /painel/privacidade e a seção
-"Painel Adsgator e dados do Google" da Privacidade geral. */}
+"Painel Adsgator e dados do Google" da Privacidade geral.
+Rascunho de 2026-12-01 (plano das tarefas do painel, Fase 1, passo 3): o painel
+passa a fazer no Google Ads as alterações aprovadas pela Adsgator, uma a uma.
+Vai ao ar só antes da primeira alteração real (passo 9), sem os <mark>. O
+endereço não muda (a verificação da marca é pelo endereço). */}
 
 # Painel Adsgator
 
 O Painel Adsgator é a ferramenta interna da Adsgator, agência de Google Ads e
-landing pages para negócios locais, para acompanhar as campanhas de Google Ads
+landing pages para negócios locais, para acompanhar <mark>e gerenciar</mark> as campanhas de Google Ads
 que ela gerencia para os clientes.
 
 ## Para que serve
@@ -20,6 +24,9 @@ que ela gerencia para os clientes.
   reprovado.
 - Preparar a revisão semanal das campanhas e o resumo do mês que o cliente
   recebe.
+- <mark>Fazer nas campanhas as alterações que a Adsgator aprovar, uma a uma,
+  como adicionar palavras negativas ou pausar o que gasta sem trazer
+  contatos.</mark>
 - Fazer o diagnóstico de novos clientes com o Planejador de palavras-chave: o
   que as pessoas buscam e quantas vezes por mês, em cada cidade.
 - Mostrar as visitas e os toques no WhatsApp das páginas dos clientes, pelo
@@ -32,9 +39,10 @@ Google Ads dos clientes com a permissão deles. Ao entrar com essa conta, ele
 pede três permissões:
 
 - **Google Ads:** para ler os números, as campanhas, os anúncios e o histórico
-  das contas que a Adsgator administra, e para consultar o Planejador de
-  palavras-chave. O painel só lê. Ele não cria nem altera campanhas, anúncios,
-  orçamentos ou lances.
+  das contas que a Adsgator administra, para consultar o Planejador de
+  palavras-chave <mark>e para fazer as alterações de gestão que a Adsgator
+  aprovar. Nenhuma alteração é feita sem essa aprovação, dada uma a uma no
+  painel, com verificação em duas etapas.</mark>
 - **Google Analytics (somente leitura):** para ler as visitas e os toques no
   WhatsApp das páginas dos clientes.
 - **Google Cloud:** exigida pelo Google para o painel usar essas APIs pelo
@@ -49,7 +57,10 @@ resultados no resumo do mês, sem precisar usar o painel.
 
 ## O que ele não faz
 
-- Não altera nada nas contas do Google.
+- <mark>Não altera nada nas contas do Google sem a aprovação da Adsgator, a
+  cada vez.</mark>
+- <mark>Não aumenta orçamentos, não apaga campanhas, anúncios ou palavras-chave
+  (só pausa) e não mexe em faturamento, pagamentos, usuários ou acessos.</mark>
 - Não vende os dados do Google e não os usa para anúncios.
 - Não gera imagens nem vídeos, e não usa os dados do Google para treinar
   modelos de IA. Um assistente de IA ajuda a escrever as análises e os rascunhos
