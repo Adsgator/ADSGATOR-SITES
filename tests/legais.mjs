@@ -18,7 +18,7 @@ const paginas = [
   { caminho: "/termos", secoes: 18, assunto: "os Termos de Serviço", alvo: "Reembolso" },
   { caminho: "/privacidade", secoes: 11, assunto: "a Política de Privacidade", alvo: "Seus direitos" },
   { caminho: "/painel", secoes: 5, assunto: "o Painel Adsgator", alvo: "Para que serve", semResumo: true },
-  { caminho: "/painel/privacidade", secoes: 8, assunto: "a Política de Privacidade do Painel Adsgator", alvo: "Dados do Google que o painel acessa", semResumo: true },
+  { caminho: "/painel/privacidade", secoes: 9, assunto: "a Política de Privacidade do Painel Adsgator", alvo: "Dados do Google que o painel acessa", semResumo: true },
 ];
 const telas = [
   { nome: "notebook", width: 1366, height: 768 },
