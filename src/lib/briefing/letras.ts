@@ -30,6 +30,6 @@ export const letras = {
   /** Serifa fina, de contraste. */
   fina: playfair.style.fontFamily,
   daMarca: "servus-slab, Georgia, serif",
-  texto: "var(--font-geist-sans)",
+  texto: "var(--font-work-sans)",
   mono: "var(--font-geist-mono)",
 };

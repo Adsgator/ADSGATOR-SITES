@@ -11,7 +11,7 @@
   --color-brand-foreground: var(--brand-foreground);
   --color-success: var(--success);
   --color-warning: var(--warning);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-work-sans);
   --font-mono: var(--font-geist-mono);
   /* Servus Slab (Adobe Fonts), a fonte da marca, nos títulos. */
   --font-heading: "servus-slab", ui-serif, Georgia, serif;
