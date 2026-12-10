@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+
+// Para o useSyncExternalStore saber só "servidor ou navegador": nada a assinar.
+const semAssinatura = () => () => {};
 
 /**
  * Se o elemento já apareceu na tela (uma vez só). Para animações que começam
@@ -29,9 +32,15 @@ export function useApareceu(ref: React.RefObject<Element | null>) {
  * Número que conta de 0 até o valor quando `ativo` liga, desacelerando no fim.
  * Por requestAnimationFrame: anda igual com "reduzir animações" (decisão do
  * Lucas, 2026-11-20).
+ *
+ * O HTML do servidor já sai com o valor final: quem não roda a animação
+ * (Google, IAs, leitor de tela, JavaScript desligado) lê o número certo, não
+ * "0". Ao hidratar no navegador, passa a mostrar o número que sobe, que parte
+ * de 0 (2026-12-10).
  */
 export function NumeroQueSobe({ valor, ativo, duracao = 1400 }: { valor: number; ativo: boolean; duracao?: number }) {
   const [atual, setAtual] = useState(0);
+  const noNavegador = useSyncExternalStore(semAssinatura, () => true, () => false);
   useEffect(() => {
     if (!ativo) return;
     let quadro = 0;
@@ -44,5 +53,5 @@ export function NumeroQueSobe({ valor, ativo, duracao = 1400 }: { valor: number;
     quadro = requestAnimationFrame(passo);
     return () => cancelAnimationFrame(quadro);
   }, [ativo, valor, duracao]);
-  return <span className="tabular-nums">{atual.toLocaleString("pt-BR")}</span>;
+  return <span className="tabular-nums">{(noNavegador ? atual : valor).toLocaleString("pt-BR")}</span>;
 }
