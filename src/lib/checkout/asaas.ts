@@ -98,6 +98,12 @@ export type Assinatura = { id: string; status: string; nextDueDate: string };
 
 export type QrCodeDoPix = { encodedImage: string; payload: string; expirationDate: string };
 
+/** Uma leitura qualquer, só para usar a chave: o Asaas desabilita a que passa 3 meses parada, e
+ * sem contratação o checkout não a usaria. */
+export async function usarChave() {
+  await chamar("GET", "/customers?limit=1", undefined, 10_000);
+}
+
 /** O cliente que já existe com este CPF ou CNPJ (o Asaas aceita duplicados). */
 export async function clientePorDocumento(cpfCnpj: string) {
   const r = await chamar<{ data: { id: string }[] }>("GET", `/customers?cpfCnpj=${cpfCnpj}&limit=1`);
