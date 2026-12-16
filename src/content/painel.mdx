@@ -19,7 +19,11 @@ adicionar palavras e negativas na lista e ajustar horários, e a acessar o Tag M
 duas etapas (decisão de 2026-12-01): a aprovação é a da Adsgator, a cada vez, no
 chat; por isso o texto não diz que é no painel. "Que já existiam" e a frase do
 desfazer corrigem o "não apaga" de antes, porque desfazer retira o que o painel
-criou. Publicado em 2026-12-07 (passo 6). */}
+criou. Publicado em 2026-12-07 (passo 6).
+Texto de 2026-12-16 (plano das tarefas do painel, Fase 4, parte 1, passo 4): o painel
+prepara a medição do cliente novo. Cria no Analytics (a permissão de editar) e cria as
+conversões no Google Ads. E o Tag Manager passa, desde 2026-12-14, pela aprovação no
+painel com verificação em duas etapas (antes era no chat). */}
 
 # Painel Adsgator
 
@@ -38,9 +42,9 @@ que ela gerencia para os clientes.
   como trocar o texto de um anúncio, adicionar palavras-chave e palavras
   negativas, ajustar os horários ou pausar o que gasta sem trazer
   contatos.
-- Instalar e ajustar, no Google Tag Manager, a medição das páginas, para
-  as visitas e os toques no WhatsApp chegarem ao Google Analytics e ao Google
-  Ads.
+- Preparar a medição das páginas no Google Analytics, no Google Ads e no
+  Google Tag Manager, para as visitas e os toques no WhatsApp chegarem ao
+  Google Analytics e ao Google Ads.
 - Fazer o diagnóstico de novos clientes com o Planejador de palavras-chave: o
   que as pessoas buscam e quantas vezes por mês, em cada cidade.
 - Mostrar as visitas e os toques no WhatsApp das páginas dos clientes, pelo
@@ -54,15 +58,20 @@ pede quatro permissões:
 
 - **Google Ads:** para ler os números, as campanhas, os anúncios e o histórico
   das contas que a Adsgator administra, para consultar o Planejador de
-  palavras-chave e para fazer as alterações de gestão que a Adsgator
-  aprovar. Nenhuma alteração é feita sem essa aprovação, dada uma a uma no
+  palavras-chave, para criar as conversões que contam os contatos e para
+  fazer as alterações de gestão que a Adsgator aprovar. Nenhuma alteração é feita sem essa aprovação, dada uma a uma no
   painel, com verificação em duas etapas.
-- **Google Analytics (somente leitura):** para ler as visitas e os toques no
-  WhatsApp das páginas dos clientes.
+- **Google Analytics.** Para ler as visitas e os toques no WhatsApp das
+  páginas dos clientes e para preparar a medição de uma página nova. O painel
+  liga o site à propriedade do cliente, passa a guardar os dados por 14 meses,
+  marca o toque no WhatsApp como evento principal e vincula a propriedade à
+  conta de Google Ads do cliente. Nada é criado sem a aprovação da Adsgator no
+  painel, com verificação em duas etapas, e nada é apagado.
 - **Google Tag Manager.** Para ler as etiquetas, os acionadores e as
   variáveis que fazem a medição das páginas funcionar, ajustá-los quando
   preciso e publicar a versão pronta. Cada mudança e cada publicação só
-  acontecem com a aprovação da Adsgator, e nada é apagado.
+  acontecem com a aprovação da Adsgator no painel, com verificação em duas
+  etapas, e nada é apagado.
 - **Google Cloud:** exigida pelo Google para o painel usar essas APIs pelo
   projeto dele no Google Cloud.
 
@@ -78,8 +87,8 @@ resultados no resumo do mês, sem precisar usar o painel.
 - Não altera nada nas contas do Google sem a aprovação da Adsgator, a
   cada vez.
 - Não aumenta orçamentos, não apaga campanhas, anúncios ou palavras-chave
-  que já existiam (só pausa), não apaga nada no Tag Manager e
-  não mexe em faturamento, pagamentos, usuários ou acessos. Quando uma
+  que já existiam (só pausa), não apaga nada no Google Analytics nem no
+  Tag Manager e não mexe em faturamento, pagamentos, usuários ou acessos. Quando uma
   alteração é desfeita, o painel só retira o que ele mesmo tinha acabado de
   criar.
 - Não vende os dados do Google e não os usa para anúncios.
