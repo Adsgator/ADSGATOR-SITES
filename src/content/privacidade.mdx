@@ -39,6 +39,9 @@ Texto de 2026-12-16 (plano das tarefas do painel, Fase 4, parte 1, passo 4): o p
 prepara a medição do cliente novo. Cria no Analytics (a permissão de editar) e cria as
 conversões no Google Ads. E o Tag Manager passa, desde 2026-12-14, pela aprovação no
 painel com verificação em duas etapas (antes era no chat).
+Texto de 2026-12-16 (plano das tarefas do painel, Fase 4, parte 2, passo 8): o painel cria
+a campanha nova, pausada, e a ativa com outra aprovação, dentro da verba aprovada pelo
+cliente. Desfeita, ela fica na conta, pausada. Lê se o pagamento está configurado.
 Ao mudar: destacar o que mudou com <mark> num branch para o Lucas revisar;
 publicar sem os destaques e com a data nova. */}
 
@@ -110,7 +113,8 @@ Quando você contrata ou fala com a Adsgator, ela usa:
 
 - **Dados de contratação e cobrança:** nome, empresa, CNPJ, e-mail, WhatsApp e
   endereço.
-- **Cadastro de clientes:** nome, empresa, e-mails, telefone e observações,
+- **Cadastro de clientes:** nome, empresa, e-mails, telefone, observações e, no
+  Google Ads, a verba por mês que você aprovou, com a data e como aprovou,
   num painel interno com acesso restrito, junto com o histórico dos e-mails
   enviados a você e das conversas de WhatsApp.
 - **Briefing:** as respostas sobre o seu negócio e o projeto, guardadas no
@@ -189,7 +193,8 @@ APIs do Google com o login da própria Adsgator e acessa:
   das campanhas (impressões, cliques, custo e conversões, por dia, hora,
   aparelho, cidade, palavra-chave e termo de pesquisa), as configurações das
   campanhas, os anúncios e a situação de aprovação, as listas de palavras
-  negativas e o histórico de alterações, com o e-mail de quem alterou. Também
+  negativas, o histórico de alterações, com o e-mail de quem alterou, e se o
+  pagamento da conta está configurado (só a situação, sem dados de pagamento). Também
   consulta o Planejador de palavras-chave, que mostra quantas buscas um termo
   tem por mês.
 - **Google Analytics**, nas propriedades das páginas dos clientes: as visitas e
@@ -206,13 +211,14 @@ clientes, e avisar de problemas. No Google Ads, também para fazer as
 alterações de gestão das campanhas, como trocar o texto de um anúncio,
 adicionar palavras-chave e palavras negativas, ajustar os horários ou
 pausar o que gasta sem trazer contatos, e para criar as conversões que contam
-os contatos. Cada alteração só é feita depois de a
+os contatos. Também cria campanhas novas, que nascem pausadas e só são ativadas
+depois de outra aprovação, dentro da verba por mês que o cliente aprovou. Cada alteração só é feita depois de a
 Adsgator aprovar no painel, com verificação em duas etapas, e fica registrada
-com o antes e o depois. O painel não aumenta orçamentos, não apaga
+com o antes e o depois. O painel não aumenta o orçamento das campanhas que já existem, não apaga
 campanhas, anúncios ou palavras-chave que já existiam (só pausa) e não
 mexe em faturamento, pagamentos, usuários ou acessos. Quando uma alteração
 é desfeita, o painel só retira o que ele mesmo tinha acabado de criar. As
-conversões criadas ficam na conta. No Analytics, o painel liga o site à
+conversões criadas ficam na conta, e a campanha criada fica pausada. No Analytics, o painel liga o site à
 propriedade do cliente, define o prazo de guarda dos dados e o evento principal
 e faz o vínculo com o Google Ads. No Tag Manager, instala e ajusta a medição das
 páginas e publica a versão pronta. Nos dois, só depois de a Adsgator aprovar no
